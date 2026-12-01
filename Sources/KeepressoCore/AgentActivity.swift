@@ -169,6 +169,7 @@ public final class PSAgentActivityMonitor: AgentActivityMonitoring, @unchecked S
     private var cached: AgentSnapshot = .empty
     private var lastFetch: Date?
     private var isRefreshing = false
+    private let refreshQueue = DispatchQueue(label: "keepresso.ps-refresh", qos: .utility)
     private var scans: UInt64 = 0
     private var generation: UInt64 = 0
     private var waitingForFreshSnapshot = false
@@ -240,7 +241,7 @@ public final class PSAgentActivityMonitor: AgentActivityMonitoring, @unchecked S
         }
 
         if let requestedGeneration {
-            Task.detached { [weak self] in
+            refreshQueue.async { [weak self] in
                 guard let self else { return }
                 guard let raw = self.fetch() else {
                     self.withLock {

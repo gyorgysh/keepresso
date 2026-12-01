@@ -25,6 +25,7 @@ public final class PSProcessLister: ProcessListing {
     private var cached: [String] = []
     private var lastFetch: Date?
     private var isRefreshing = false
+    private let refreshQueue = DispatchQueue(label: "keepresso.ps-refresh", qos: .utility)
     private var generation: UInt64 = 0
     private var waitingForFreshSnapshot = false
 
@@ -61,7 +62,7 @@ public final class PSProcessLister: ProcessListing {
         }
 
         if let requestedGeneration {
-            Task.detached { [weak self] in
+            refreshQueue.async { [weak self] in
                 guard let self else { return }
                 guard let raw = self.fetch() else {
                     self.withLock {
