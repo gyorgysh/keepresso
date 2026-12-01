@@ -110,6 +110,43 @@ private let awdlUp = "/sbin/ifconfig awdl0 up"
     #expect(state.markers().isEmpty)
 }
 
+@Test func sleepHoldReassertsOnTickOnlyWhenTheSettingDropped() {
+    let runner = FakeRunner()
+    let reading = Locked<Bool?>(false)
+    let engine = HelperEngine(runner: runner, state: FakeRestoreState(), sleepDisabledReader: { reading.value })
+
+    engine.sleepTick()
+    #expect(runner.commands.isEmpty)
+
+    #expect(engine.setSleepHold(client: 1, holding: true))
+    reading.value = true
+    engine.sleepTick()
+    #expect(runner.commands == [sleepOn])
+
+    reading.value = false
+    engine.sleepTick()
+    #expect(runner.commands == [sleepOn, sleepOn])
+
+    reading.value = nil
+    engine.sleepTick()
+    #expect(runner.commands == [sleepOn, sleepOn])
+
+    #expect(engine.setSleepHold(client: 1, holding: false))
+    reading.value = false
+    engine.sleepTick()
+    #expect(runner.commands.last == sleepOff)
+}
+
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
+}
+
 @Test func awdlHoldDownsUpsAndReassertsOnTick() {
     let runner = FakeRunner()
     let engine = HelperEngine(runner: runner, state: FakeRestoreState())

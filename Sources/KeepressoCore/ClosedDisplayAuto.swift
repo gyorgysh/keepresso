@@ -71,8 +71,6 @@ public final class OsascriptSleepWatchdog: SleepWatchdogLaunching {
 
     static func watchdogCommand(flagPath: String, appPID: Int32) -> String {
         let flag = OsascriptAWDLWatchdog.shellSingleQuoted(flagPath)
-        // The app writes its decimal PID without a newline. Bound reads from
-        // its flag directory and leave a newer run's flag alone on exit.
         let owner = String(appPID)
         return """
         ( flag=\(flag)
@@ -80,10 +78,14 @@ public final class OsascriptSleepWatchdog: SleepWatchdogLaunching {
             [ -f "$flag" ] && [ ! -L "$flag" ] &&
               [ "$(/usr/bin/head -c \(owner.utf8.count + 1) "$flag" 2>/dev/null)" = '\(owner)' ]
           }
+          sleep_allowed() {
+            settings=$(/usr/bin/pmset -g) || return 1
+            printf '%s\\n' "$settings" | /usr/bin/awk '$1 == "SleepDisabled" && $2 == 1 { on = 1 } END { exit on }'
+          }
           held=
           while kill -0 \(appPID) 2>/dev/null; do
             if owns_flag; then
-              if [ -z "$held" ] || [ "$(/usr/bin/pmset -g | /usr/bin/awk '$1 == "SleepDisabled" {print $2; exit}')" = 0 ]; then
+              if [ -z "$held" ] || sleep_allowed; then
                 /usr/bin/pmset -a disablesleep 1 && held=1
               fi
             elif [ ! -e "$flag" ] && [ -n "$held" ]; then
@@ -92,7 +94,7 @@ public final class OsascriptSleepWatchdog: SleepWatchdogLaunching {
             sleep 2
           done
           if owns_flag; then /bin/rm -f "$flag"; fi
-          if [ -n "$held" ] && [ ! -e "$flag" ]; then /usr/bin/pmset -a disablesleep 0; fi ) </dev/null >/dev/null 2>&1 &
+          if [ -n "$held" ]; then /usr/bin/pmset -a disablesleep 0; fi ) </dev/null >/dev/null 2>&1 &
         """
     }
 

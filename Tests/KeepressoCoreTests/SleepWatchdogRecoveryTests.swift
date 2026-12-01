@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import KeepressoCore
 
-/// Executes the production shell loop with all pmset calls redirected to a
-/// stateful fake. Never changes the host's power settings or sleep state.
 private final class SleepLoopProbe {
     let directory: URL
     let flag: URL
@@ -11,6 +9,7 @@ private final class SleepLoopProbe {
     let writes: URL
     let failNext: URL
     let unreadable: URL
+    let omitted: URL
     let shim: URL
     let app = Process()
     private let loop = Process()
@@ -24,6 +23,7 @@ private final class SleepLoopProbe {
         writes = directory.appendingPathComponent("writes")
         failNext = directory.appendingPathComponent("fail-next")
         unreadable = directory.appendingPathComponent("unreadable")
+        omitted = directory.appendingPathComponent("omitted")
         shim = directory.appendingPathComponent("pmset")
         if other == nil {
             try Data("0\n".utf8).write(to: state)
@@ -32,6 +32,7 @@ private final class SleepLoopProbe {
             #!/bin/sh
             if [ "$1" = '-g' ]; then
                 [ ! -f \(quote(unreadable.path)) ] || exit 1
+                [ ! -f \(quote(omitted.path)) ] || exit 0
                 printf 'SleepDisabled\\t'; cat \(quote(state.path)); exit 0
             fi
             [ "$1" = '-a' ] && [ "$2" = 'disablesleep' ] || exit 2
@@ -100,7 +101,7 @@ private final class SleepLoopProbe {
     #expect(probe.attempts == ["1", "1"])
 }
 
-@Test func sleepWatchdogDoesNotRestoreZeroOverANewerOwner() async throws {
+@Test func sleepWatchdogLeavesANewerOwnersFlagAndHoldInPlace() async throws {
     let old = try SleepLoopProbe()
     defer { old.cleanUp() }
     try old.start()
@@ -108,17 +109,35 @@ private final class SleepLoopProbe {
     let new = try SleepLoopProbe(sharing: old)
     defer { new.cleanUp(removeDirectory: false) }
     try new.start()
-    for _ in 0..<50 {
-        if old.attempts.count >= 2 { break }
-        try await Task.sleep(for: .milliseconds(40))
-    }
-    try #require(old.attempts == ["1", "1"])
     old.stopApp()
-    // The old loop has finished. It must not turn off the newer hold, even
-    // temporarily, while leaving the newer owner's flag intact.
-    #expect(!old.attempts.contains("0"))
-    #expect(old.level == "1")
     #expect(try String(contentsOf: old.flag) == String(new.app.processIdentifier))
+    #expect(await new.waitForLevel("1"))
+}
+
+@Test func sleepWatchdogReleasesOnExitWhenANewerRunNeverStartsItsLoop() async throws {
+    let old = try SleepLoopProbe()
+    defer { old.cleanUp() }
+    try old.start()
+    #expect(await old.waitForLevel("1"))
+    let newer = Process()
+    newer.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    newer.arguments = ["30"]
+    try newer.run()
+    defer { newer.terminate(); newer.waitUntilExit() }
+    #expect(OsascriptSleepWatchdog(flagURL: old.flag, ownerPID: newer.processIdentifier).createFlag())
+    old.stopApp()
+    #expect(old.level == "0")
+    #expect(try String(contentsOf: old.flag) == String(newer.processIdentifier))
+}
+
+@Test func sleepWatchdogRepairsWhenPMSetOmitsTheSetting() async throws {
+    let probe = try SleepLoopProbe()
+    defer { probe.cleanUp() }
+    try probe.start()
+    #expect(await probe.waitForLevel("1"))
+    try Data().write(to: probe.omitted)
+    try Data("0\n".utf8).write(to: probe.state, options: .atomic)
+    #expect(await probe.waitForLevel("1"))
 }
 
 @Test func sleepWatchdogRetriesAFailedEnableInsteadOfLatchingSuccess() async throws {
