@@ -1060,7 +1060,7 @@ final class AppModel {
     private func effectiveThermalConfig(_ config: ThermalSafetyConfig?) -> ThermalSafetyConfig? {
         guard var config else { return nil }
         if config.fanBoostPercent != nil,
-           !(machineHasFans && helperInstalled && !helper.daemonOutdated) {
+           !(machineHasFans && helperInstalled && !helper.daemonOutdated && !helperOperationInFlight) {
             config.fanBoostPercent = nil
         }
         return config
@@ -1072,41 +1072,36 @@ final class AppModel {
            helperInstalled, helper.daemonOutdated {
             helper.watchDaemonUpdate()
         }
-        fanHoldWatchTick()
+        thermalFans.tick(helperInstalled: helperInstalled)
         fanFloorTick()
     }
 
-    @ObservationIgnored private var fanDropCheckInFlight = false
-    @ObservationIgnored private var ticksSinceFanDropCheck = 0
-
-    private func fanHoldWatchTick() {
-        guard fanBoostActivePercent != nil, !fanDropCheckInFlight else { return }
-        ticksSinceFanDropCheck += 1
-        guard ticksSinceFanDropCheck >= 3 else { return }
-        ticksSinceFanDropCheck = 0
-        fanDropCheckInFlight = true
-        let client = helperClient
-        Task { [weak self] in
-            let dropped = await Task.detached { client.fanHoldDropped() }.value
-            guard let self else { return }
-            self.fanDropCheckInFlight = false
-            guard dropped == true, self.fanBoostActivePercent != nil else { return }
-            self.setFanHold(percent: nil)
-            self.notifier.notify(
-                title: L("Fan boost ended"),
-                body: L("The firmware kept refusing manual fan control, so the fans are back with the system. The rest of the thermal safety net still applies."),
-                sound: false
-            )
+    @ObservationIgnored private lazy var thermalFans = ThermalFanHold(
+        helper: XPCHelperClient(),
+        prepareBoost: { [weak self] in await self?.fanDryRun.cancelAndWait() },
+        report: { [weak self] failure in
+            switch failure {
+            case .rejected:
+                self?.notifier.notify(
+                    title: L("Fans not boosted"),
+                    body: L("The administrator helper didn't accept the fan boost. The rest of the thermal safety net still applies."),
+                    sound: false
+                )
+            case .dropped:
+                self?.notifier.notify(
+                    title: L("Fan boost ended"),
+                    body: L("The firmware kept refusing manual fan control, so the fans are back with the system. The rest of the thermal safety net still applies."),
+                    sound: false
+                )
+            }
         }
-    }
+    )
 
-    @ObservationIgnored private var thermalLiftedClosedDisplay = false
-
-    @ObservationIgnored private var batteryLiftedClosedDisplay = false
-
-    @ObservationIgnored private var sawBatteryPaused = false
-
-    private(set) var fanBoostActivePercent: Int?
+    @ObservationIgnored private var safetyLiftedClosedDisplay = false
+    @ObservationIgnored private var warnedAboutMissingSafetyHelper = false
+    @ObservationIgnored private var safetyWriteGeneration = 0
+    @ObservationIgnored private var safetyWritePending = false
+    var fanBoostActivePercent: Int? { thermalFans.percent }
 
     func handleThermalEffects(_ effects: [ThermalEffect]) {
         if !effects.isEmpty {
@@ -1115,7 +1110,7 @@ final class AppModel {
         for effect in effects {
             switch effect {
             case .boostFans(let percent):
-                guard machineHasFans else { break }
+                guard machineHasFans, !helperOperationInFlight else { break }
                 guard helperInstalled else {
                     notifier.notify(
                         title: L("Fans not boosted"),
@@ -1132,65 +1127,20 @@ final class AppModel {
                     )
                     break
                 }
-                if fanDryRun.isRunning {
-                    Task { [weak self] in
-                        await self?.fanDryRun.cancelAndWait()
-                        guard let self, self.thermalGuard.state.stage != .clear else { return }
-                        self.setFanHold(percent: percent)
-                    }
-                } else {
-                    setFanHold(percent: percent)
-                }
+                thermalFans.set(percent)
             case .restoreFans:
-                setFanHold(percent: nil)
-            case .pauseBrewing:
-                guard closedDisplayEnabled else { break }
-                guard helperInstalled else {
-                    notifier.notify(
-                        title: L("Closed-display mode left on"),
-                        body: L("Keepresso paused for heat but can't switch off closed-display mode without the administrator helper (Preferences ▸ General)."),
-                        sound: false
-                    )
-                    break
-                }
-                thermalLiftedClosedDisplay = true
-                setClosedDisplay(false, userInitiated: false)
+                thermalFans.set(nil)
+            case .pauseBrewing, .disarm:
+                break // Session reconciliation and the closed-display sync consume the guard state.
             case .resumeBrewing:
                 notifier.notify(
                     title: L("Temperatures recovered"),
                     body: L("The Mac has cooled down. Keepresso is back to normal control."),
                     sound: false
                 )
-                if thermalLiftedClosedDisplay {
-                    thermalLiftedClosedDisplay = false
-                    if session.pausedByBattery {
-                        batteryLiftedClosedDisplay = true
-                    } else if helperInstalled {
-                        setClosedDisplay(true, userInitiated: false)
-                    }
-                }
             }
         }
     }
-
-    private func setFanHold(percent: Int?) {
-        fanBoostActivePercent = percent
-        let client = helperClient
-        Task.detached { [weak self] in
-            let ok = client.setFanHold(percent != nil, percent: percent ?? 0)
-            guard !ok, percent != nil else { return }
-            await MainActor.run { [weak self] in
-                guard let self, self.fanBoostActivePercent == percent else { return }
-                self.fanBoostActivePercent = nil
-                self.notifier.notify(
-                    title: L("Fans not boosted"),
-                    body: L("The administrator helper didn't accept the fan boost. The rest of the thermal safety net still applies."),
-                    sound: false
-                )
-            }
-        }
-    }
-
 
     @ObservationIgnored private(set) lazy var fanDryRun = FanDryRunController(
         helper: helperClient,
@@ -1213,7 +1163,9 @@ final class AppModel {
         if helper.awaitingApproval { return .awaitingApproval }
         if !helperInstalled { return .needsHelper }
         if helper.daemonOutdated { return .helperUpdating }
-        if fanBoostActivePercent != nil || fanFloor.requestedPercent != nil || fanFloor.busy { return .boostActive }
+        if thermalFans.occupiesFans || fanFloor.requestedPercent != nil || fanFloor.busy {
+            return .boostActive
+        }
         return .ready
     }
 
@@ -2261,6 +2213,9 @@ final class AppModel {
     }
 
     private func releaseHelperHolds() async {
+        thermalGuard.config = effectiveThermalConfig(settings.thermalSafety)
+        thermalFans.set(nil)
+        await thermalFans.write?.value
         await fanDryRun.cancelAndWait()
         await fanFloor.stopAndWait()
         await closedLidLowPowerController.stopAndWait()
@@ -2476,14 +2431,14 @@ final class AppModel {
     /// buried under every other app.
     func setClosedDisplay(_ on: Bool, userInitiated: Bool = true) {
         if userInitiated {
-            thermalLiftedClosedDisplay = false
-            batteryLiftedClosedDisplay = false
+            safetyWriteGeneration &+= 1
+            safetyLiftedClosedDisplay = false
         }
         // Without the helper the write goes through osascript, which shows the
         // password sheet whoever asked for it. `ClosedDisplayCoordinator`'s
         // foreign-hold clear runs with `userInitiated: false` and still
         // prompts, so gate the dance on the helper, not on the caller. The
-        // safety lift/restore paths only call here with the helper installed.
+        // safety lift and restore use a separate, prompt-free write.
         let needsAuthDance = !helperInstalled
         runAfterPossibleAuthPrompt(needsPrompt: needsAuthDance) {
             _ = await self.closedDisplay.set(on)
@@ -2608,6 +2563,10 @@ final class AppModel {
     var closedDisplayOnlyWhileBrewing: Bool {
         get { settings.closedDisplayOnlyWhileBrewing }
         set {
+            if newValue {
+                safetyWriteGeneration &+= 1
+                safetyLiftedClosedDisplay = false
+            }
             settings.closedDisplayOnlyWhileBrewing = newValue
             closedDisplayAuto.onlyWhileBrewing = newValue
             persist()
@@ -2731,51 +2690,57 @@ final class AppModel {
         }
     }
 
-    /// Once-a-second pulse: a battery safety pause also clears sticky
-    /// closed-display mode, otherwise `pmset disablesleep` keeps a lid-closed
-    /// Mac awake past the cutoff. "Only while brewing" already releases with
-    /// the session, so this path is the sticky case (see
-    /// ``BatteryPauseClosedDisplay``).
-    func syncBatteryPauseClosedDisplay() {
-        let paused = session.pausedByBattery
-        let onlyWhileBrewing = settings.closedDisplayOnlyWhileBrewing
-        if onlyWhileBrewing {
-            batteryLiftedClosedDisplay = false
-            sawBatteryPaused = paused
+    /// Called after session reconciliation so both safety decisions use this tick's readings.
+    func syncSafetyPauseClosedDisplay() {
+        let thermal = thermalGuard.state.stage == .stopped
+        if !thermal && !session.pausedByBattery { warnedAboutMissingSafetyHelper = false }
+        if settings.closedDisplayOnlyWhileBrewing {
+            safetyLiftedClosedDisplay = false
             return
         }
-        switch BatteryPauseClosedDisplay.decide(
-            paused: paused,
-            onlyWhileBrewing: onlyWhileBrewing,
+        guard !safetyWritePending, !closedDisplay.isBusy else { return }
+        let action = SafetyPauseClosedDisplay.decide(
+            paused: session.pausedByBattery,
+            thermalStopped: thermal,
+            onlyWhileBrewing: false,
             settingIsOn: closedDisplayEnabled,
-            alreadyLifted: batteryLiftedClosedDisplay,
+            alreadyLifted: safetyLiftedClosedDisplay,
             helperInstalled: helperInstalled
-        ) {
+        )
+        switch action {
         case .idle:
-            break
-        case .lift:
-            // Same rule as the thermal lift: only through the prompt-free
-            // daemon path; never ask for a password from an unattended safety
-            // action. Re-asserted every tick while the setting is still on, so
-            // a failed write or a thermal restore mid-pause cannot stick.
-            batteryLiftedClosedDisplay = true
-            setClosedDisplay(false, userInitiated: false)
+            return
         case .skipLiftNeedsHelper:
-            batteryLiftedClosedDisplay = true
-            if !sawBatteryPaused {
-                notifier.notify(
-                    title: L("Closed-display mode left on"),
-                    body: L("Keepresso paused on low battery but can't switch off closed-display mode without the administrator helper (Preferences ▸ General)."),
-                    sound: false
-                )
+            guard !warnedAboutMissingSafetyHelper else { return }
+            warnedAboutMissingSafetyHelper = true
+            notifier.notify(
+                title: L("Closed-display mode left on"),
+                body: thermal
+                    ? L("Keepresso paused for heat but can't switch off closed-display mode without the administrator helper (Preferences ▸ General).")
+                    : L("Keepresso paused on low battery but can't switch off closed-display mode without the administrator helper (Preferences ▸ General)."),
+                sound: false
+            )
+        case .lift, .restore:
+            let restore = action == .restore
+            if restore, closedDisplay.isEnabled == true {
+                safetyLiftedClosedDisplay = false
+                return
             }
-        case .restore:
-            batteryLiftedClosedDisplay = false
-            if helperInstalled { setClosedDisplay(true, userInitiated: false) }
+            guard helperInstalled else { return }
+            safetyWritePending = true
+            let generation = safetyWriteGeneration
+            Task {
+                defer { safetyWritePending = false }
+                guard generation == safetyWriteGeneration, !settings.closedDisplayOnlyWhileBrewing else { return }
+                let result = await closedDisplay.set(restore, allowAuthorizationPrompt: false)
+                guard generation == safetyWriteGeneration else { return }
+                if result == .applied {
+                    safetyLiftedClosedDisplay = !restore || closedDisplay.isEnabled == false
+                }
+                if case .failed = result { verifyHelper() }
+            }
         }
-        sawBatteryPaused = paused
     }
-
 
     /// Whether the private virtual-display API exists on this macOS.
     var virtualDisplaySupported: Bool { virtualDisplay.isSupported }

@@ -474,3 +474,17 @@ private final class FakeSleepWatchdogLauncher: SleepWatchdogLaunching, @unchecke
     #expect(Q.coverage(brewing: true, overrideLive: false) == .session)
     #expect(Q.coverage(brewing: false, overrideLive: false) == .none)
 }
+
+@Test func stickySleepOverrideWaitsForBothSafetyPauses() {
+    func decision(battery: Bool, thermal: Bool, scoped: Bool = false) -> SafetyPauseClosedDisplay.Decision {
+        SafetyPauseClosedDisplay.decide(
+            paused: battery, thermalStopped: thermal, onlyWhileBrewing: scoped,
+            settingIsOn: false, alreadyLifted: true, helperInstalled: true
+        )
+    }
+    #expect(decision(battery: true, thermal: true) == .idle)
+    #expect(decision(battery: false, thermal: true) == .idle)
+    #expect(decision(battery: true, thermal: false) == .idle)
+    #expect(decision(battery: false, thermal: false) == .restore)
+    #expect(decision(battery: false, thermal: false, scoped: true) == .idle)
+}

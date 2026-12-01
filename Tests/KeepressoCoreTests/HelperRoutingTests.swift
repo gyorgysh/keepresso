@@ -275,6 +275,21 @@ private final class FakeFallbackSleepControl: SleepSettingControlling, @unchecke
     #expect(client.calls.isEmpty)
 }
 
+@MainActor
+@Test func unattendedSleepChangeUsesOnlyTheHelper() async {
+    let client = HelperRoutingTestClient()
+    let fallback = FakeFallbackSleepControl()
+    let installed = LockedFlag(true)
+    let controller = ClosedDisplayController(control: RoutedSleepControl(
+        helper: client, fallback: fallback, helperInstalled: { installed.value }
+    ))
+    #expect(await controller.set(false, allowAuthorizationPrompt: false) == .applied)
+    installed.value = false
+    #expect(await controller.set(true, allowAuthorizationPrompt: false) == .cancelled)
+    #expect(client.calls == ["setSleepDisabled(false)"])
+    #expect(fallback.writes.isEmpty)
+}
+
 private final class LockedFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Bool

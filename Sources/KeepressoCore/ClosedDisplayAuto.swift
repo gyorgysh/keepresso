@@ -126,15 +126,14 @@ public enum ClosedDisplayAuthority {
     }
 }
 
-/// Decides when a battery safety pause should lift (and later restore) sticky
+/// Decides when a battery or thermal pause should lift (and later restore) sticky
 /// closed-display mode.
 ///
 /// Pause-on-low-battery only stops the keep-awake session. Sticky
 /// `pmset disablesleep` outlives that stop, so a lid-closed Mac can keep
 /// running and drain past the cutoff. "Only while brewing" already releases
-/// with the session, so this path covers the sticky case alone. Mirrors the
-/// thermal emergency's closed-display lift in the app host.
-public enum BatteryPauseClosedDisplay {
+/// with the session, so this path covers the sticky case alone.
+public enum SafetyPauseClosedDisplay {
     public enum Decision: Equatable, Sendable {
         case idle
         case lift
@@ -144,13 +143,14 @@ public enum BatteryPauseClosedDisplay {
 
     public static func decide(
         paused: Bool,
+        thermalStopped: Bool = false,
         onlyWhileBrewing: Bool,
         settingIsOn: Bool,
         alreadyLifted: Bool,
         helperInstalled: Bool
     ) -> Decision {
         guard !onlyWhileBrewing else { return .idle }
-        if paused {
+        if paused || thermalStopped {
             guard settingIsOn else { return .idle }
             if helperInstalled { return .lift }
             return alreadyLifted ? .idle : .skipLiftNeedsHelper
@@ -158,6 +158,8 @@ public enum BatteryPauseClosedDisplay {
         return alreadyLifted ? .restore : .idle
     }
 }
+
+public typealias BatteryPauseClosedDisplay = SafetyPauseClosedDisplay
 
 /// What the quit modal should cover, decided from live state. Pure so the
 /// matrix is unit-testable; the host gathers the inputs.
