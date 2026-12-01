@@ -111,8 +111,9 @@ public struct ClaudeCodeVersions: Equatable, Sendable {
     ///   local install (`~/.claude/local`), Homebrew, `/usr/local`, and the
     ///   usual per-user npm, bun, Volta, and nvm bins. Resolved through their
     ///   symlinks, the version comes from the native installer's
-    ///   `versions/<version>` folder, a Homebrew cask's
-    ///   `Caskroom/claude-code/<version>` folder, or the npm package's
+    ///   `versions/<version>` folder, the Homebrew cask's
+    ///   `Caskroom/claude-code/<version>` or
+    ///   `Caskroom/claude-code@latest/<version>` folder, or the npm package's
     ///   `package.json` (beside the target, or in a `node_modules` next to a
     ///   wrapper script). A launcher that resolves to none of those is
     ///   counted as unknown.
@@ -164,6 +165,8 @@ public struct ClaudeCodeVersions: Equatable, Sendable {
         return result
     }
 
+    static let homebrewCasks: Set<String> = ["claude-code", "claude-code@latest"]
+
     static func version(ofLauncherTarget target: String, files: FileAccess) -> Version? {
         let components = target.split(separator: "/").map(String.init)
         if let i = components.lastIndex(of: "versions"), i + 1 < components.count,
@@ -172,7 +175,7 @@ public struct ClaudeCodeVersions: Equatable, Sendable {
             return v
         }
         if let i = components.lastIndex(of: "Caskroom"), i + 2 < components.count,
-           components[i + 1] == "claude-code",
+           homebrewCasks.contains(components[i + 1]),
            let v = Version(components[i + 2]) {
             return v
         }

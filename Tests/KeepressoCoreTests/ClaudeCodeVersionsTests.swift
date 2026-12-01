@@ -56,6 +56,29 @@ private typealias V = ClaudeCodeVersions.Version
     #expect(!found.supportsStopFailure)
 }
 
+@Test func homebrewLatestCaskVersionIsRead() {
+    let found = ClaudeCodeVersions.detect(home: home, files: files(
+        links: ["/opt/homebrew/bin/claude": "/opt/homebrew/Caskroom/claude-code@latest/2.1.330/claude"]))
+    #expect(found.known == [V(2, 1, 330)])
+    #expect(found.unknownCount == 0)
+    #expect(found.supportsStopFailure)
+}
+
+@Test func anUnrecognizedClaudeCodeCaskCountsAsUnknown() {
+    let found = ClaudeCodeVersions.detect(home: home, files: files(
+        links: ["/opt/homebrew/bin/claude": "/opt/homebrew/Caskroom/claude-code@nightly/2.1.330/claude"]))
+    #expect(found.known.isEmpty)
+    #expect(found.unknownCount == 1)
+    #expect(!found.supportsStopFailure)
+}
+
+@Test func anIntelHomebrewLatestCaskVersionIsRead() {
+    let found = ClaudeCodeVersions.detect(home: home, files: files(
+        links: ["/usr/local/bin/claude": "/usr/local/Caskroom/claude-code@latest/2.1.333/claude"]))
+    #expect(found.known == [V(2, 1, 333)])
+    #expect(found.supportsStopFailure)
+}
+
 @Test func anOldInstallAnywhereVetoesStopFailure() {
     let found = ClaudeCodeVersions.detect(home: home, files: files(
         links: ["\(home)/.local/bin/claude": "\(home)/.local/share/claude/versions/2.1.77"],
