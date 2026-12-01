@@ -13,19 +13,10 @@ import Observation
 /// ``SleepSettingControlling`` path deliberately has no such teardown (the
 /// global toggle is meant to outlive the app).
 public protocol SleepWatchdogLaunching: AnyObject, Sendable {
-    /// Whether the flag file that keeps `disablesleep` on is present.
     func isFlagPresent() -> Bool
-    /// Create the flag (telling a running helper to disable sleep).
-    /// Returns false when it couldn't be written.
     func createFlag() -> Bool
-    /// Delete the flag; the helper notices within a cycle and re-enables
-    /// normal sleep (only if it was the one that disabled it).
     func removeFlag()
-    /// Spawn the root helper loop. Blocking: it waits for the user to answer
-    /// the administrator prompt. Called once per app run, on first activation.
     func startHelper(appPID: Int32) -> SleepSettingResult
-    /// Message to surface when ``createFlag()`` fails, naming what actually
-    /// failed in this backend (a file write here, an XPC call in the daemon).
     var engageFailureMessage: String { get }
 }
 
@@ -78,33 +69,35 @@ public final class OsascriptSleepWatchdog: SleepWatchdogLaunching {
         return .failed(message.isEmpty ? L("The sleep watchdog couldn't be started.") : message)
     }
 
-    /// The root helper, backgrounded so `do shell script` returns immediately.
-    /// It lives as long as the app's pid does and follows the flag,
-    /// **edge-triggered** unlike the AWDL loop: nothing else re-flips
-    /// `disablesleep` behind our back, and re-asserting every cycle would fight
-    /// the user's own manual toggle (``PMSetSleepControl`` writes the same
-    /// setting directly). So it writes only on a flag transition, and on app
-    /// death restores normal sleep only if it was the one that disabled it, so
-    /// a crash or quit mid-session fails safe while a manually enabled global
-    /// setting survives untouched. Its exit cleanup removes only a flag this
-    /// app run stamped, never one a relaunched app has since created (see
-    /// ``OsascriptAWDLWatchdog/removeOwnedFlagClause(flag:appPID:)``).
     static func watchdogCommand(flagPath: String, appPID: Int32) -> String {
-        // Single-quote the path so it stays one literal word to /bin/sh (the
-        // command runs as root via `do shell script`). See
-        // ``OsascriptAWDLWatchdog/shellSingleQuoted(_:)``.
         let flag = OsascriptAWDLWatchdog.shellSingleQuoted(flagPath)
-        return "( SET=; while kill -0 \(appPID) 2>/dev/null; do "
-            + "if [ -f \(flag) ]; then "
-            + "if [ -z \"$SET\" ]; then /usr/bin/pmset -a disablesleep 1; SET=1; fi; "
-            + "elif [ -n \"$SET\" ]; then /usr/bin/pmset -a disablesleep 0; SET=; fi; "
-            + "sleep 2; done; "
-            + OsascriptAWDLWatchdog.removeOwnedFlagClause(flag: flag, appPID: appPID)
-            + "if [ -n \"$SET\" ]; then /usr/bin/pmset -a disablesleep 0; fi ) </dev/null >/dev/null 2>&1 &"
+        let owner = String(appPID)
+        return """
+        ( flag=\(flag)
+          owns_flag() {
+            [ -f "$flag" ] && [ ! -L "$flag" ] &&
+              [ "$(/usr/bin/head -c \(owner.utf8.count + 1) "$flag" 2>/dev/null)" = '\(owner)' ]
+          }
+          sleep_allowed() {
+            settings=$(/usr/bin/pmset -g) || return 1
+            printf '%s\\n' "$settings" | /usr/bin/awk '$1 == "SleepDisabled" && $2 == 1 { on = 1 } END { exit on }'
+          }
+          held=
+          while kill -0 \(appPID) 2>/dev/null; do
+            if owns_flag; then
+              if [ -z "$held" ] || sleep_allowed; then
+                /usr/bin/pmset -a disablesleep 1 && held=1
+              fi
+            elif [ ! -e "$flag" ] && [ -n "$held" ]; then
+              /usr/bin/pmset -a disablesleep 0 && held=
+            fi
+            sleep 2
+          done
+          if owns_flag; then /bin/rm -f "$flag"; fi
+          if [ -n "$held" ]; then /usr/bin/pmset -a disablesleep 0; fi ) </dev/null >/dev/null 2>&1 &
+        """
     }
 
-    /// Run a command and return its exit status plus stderr, or `nil` if it
-    /// couldn't be launched. Mirrors ``PMSetSleepControl``'s helper.
     private func runForResult(_ path: String, _ arguments: [String]) -> (status: Int32, stderr: String)? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
@@ -151,50 +144,40 @@ public enum ClosedDisplayAuthority {
     }
 }
 
-/// Decides when a battery safety pause should lift (and later restore) sticky
+/// Decides when a battery or thermal pause should lift (and later restore) sticky
 /// closed-display mode.
 ///
 /// Pause-on-low-battery only stops the keep-awake session. Sticky
 /// `pmset disablesleep` outlives that stop, so a lid-closed Mac can keep
 /// running and drain past the cutoff. "Only while brewing" already releases
-/// with the session, so this path covers the sticky case alone. Mirrors the
-/// thermal emergency's closed-display lift in the app host.
-public enum BatteryPauseClosedDisplay {
+/// with the session, so this path covers the sticky case alone.
+public enum SafetyPauseClosedDisplay {
     public enum Decision: Equatable, Sendable {
-        /// Nothing to do this tick.
         case idle
-        /// Turn closed-display off and remember to restore when the pause lifts.
         case lift
-        /// Closed-display is on but there is no silent way to write it; the host
-        /// should say so (once) rather than prompt for a password unattended.
         case skipLiftNeedsHelper
-        /// The pause lifted: put closed-display back if the host still can.
         case restore
     }
 
     public static func decide(
         paused: Bool,
+        thermalStopped: Bool = false,
         onlyWhileBrewing: Bool,
         settingIsOn: Bool,
         alreadyLifted: Bool,
         helperInstalled: Bool
     ) -> Decision {
-        // Session-tied closed-display already drops with the pause; restoring
-        // a sticky hold afterward would fight that automation.
         guard !onlyWhileBrewing else { return .idle }
-        if paused {
-            // Keep asserting off for the whole pause: a failed helper write, or
-            // something else turning the setting back on (a thermal restore),
-            // must not leave disablesleep stuck on while battery is low.
+        if paused || thermalStopped {
             guard settingIsOn else { return .idle }
             if helperInstalled { return .lift }
-            // Without a silent write path, explain once; `alreadyLifted` here
-            // means the host already said so this pause.
             return alreadyLifted ? .idle : .skipLiftNeedsHelper
         }
         return alreadyLifted ? .restore : .idle
     }
 }
+
+public typealias BatteryPauseClosedDisplay = SafetyPauseClosedDisplay
 
 /// What the quit modal should cover, decided from live state. Pure so the
 /// matrix is unit-testable; the host gathers the inputs.
@@ -208,13 +191,9 @@ public enum BatteryPauseClosedDisplay {
 /// switch: a setting left on days ago is precisely what gets forgotten.
 public enum QuitSleepCheck {
     public enum Coverage: Equatable, Sendable {
-        /// Nothing live that quitting orphans: quit silently.
         case none
-        /// A session is brewing but nothing persists past quit.
         case session
-        /// A persistent override is live and would survive quit unmanaged.
         case overrideLive
-        /// Both: the session ends and the override would survive it.
         case sessionAndOverride
     }
 
@@ -231,13 +210,6 @@ public enum QuitSleepCheck {
 /// Drives closed-display mode's "only while brewing" automation: the global
 /// `disablesleep` setting follows the keep-awake session, on when it starts
 /// and off when it ends, instead of staying on until manually turned off.
-///
-/// Owns no timer: the host's ticker calls ``autoTick(brewing:)`` once a
-/// second with the session's live state. All flips go through the root helper
-/// (see ``SleepWatchdogLaunching``), never through the per-flip admin prompt
-/// of ``SleepSettingControlling``, so after the one authorization the
-/// automation is prompt-free. `@MainActor` like the other controllers; the
-/// blocking admin prompt and file touches run on detached tasks.
 @MainActor
 @Observable
 public final class ClosedDisplayAutoController {
@@ -255,23 +227,24 @@ public final class ClosedDisplayAutoController {
 
     /// When on, `disablesleep` follows the session. The host persists this
     /// and mirrors it in.
-    public var onlyWhileBrewing = false
+    public var onlyWhileBrewing = false {
+        didSet {
+            if oldValue && !onlyWhileBrewing { stopGeneration &+= 1 }
+        }
+    }
 
-    /// Why auto mode is standing down, so the prompt doesn't re-appear every
-    /// tick. Cleared when the current session ends.
+    public var isChangingHold: Bool { isBusy || isReleasing }
+
     private enum HoldOff {
         case none
-        /// An engage that failed on its own (a helper that was not answering).
-        /// Worth trying again once the helper is healthy, see ``retryEngage()``.
         case failure
-        /// The user cancelled the password prompt. Their answer stands for the
-        /// rest of the session.
         case user
     }
     private var holdOff: HoldOff = .none
+    private var wantsBrewingHold = false
+    private var stopGeneration = 0
+    private var isReleasing = false
 
-    /// Whether the root helper was already spawned this app run. Once it's up,
-    /// engaging and releasing is flag-file-only: no more prompts.
     private var helperStarted = false
 
     private let launcher: SleepWatchdogLaunching
@@ -294,27 +267,29 @@ public final class ClosedDisplayAutoController {
     /// process has already exited via its pid check, so a surviving flag is
     /// stale by definition.
     public func cleanupAtLaunch() async {
-        let launcher = self.launcher
-        await Task.detached { launcher.removeFlag() }.value
+        guard !isChangingHold else { return }
+        await release()
     }
 
-    /// Pre-authorize the helper without touching the sleep setting: spawn it
-    /// (one prompt now, in whatever context the caller chose, typically the
-    /// Preferences toggle) then immediately drop the flag. After this, the
-    /// engage at the next session start is a prompt-free flag write. No-op
-    /// (and no prompt) once already authorized.
     @discardableResult
     public func prime() async -> SleepSettingResult {
-        guard !helperStarted, !isBusy else { return .applied }
-        let result = await engage()
-        if case .applied = result { await release() }
-        return result
+        guard onlyWhileBrewing else { return .cancelled }
+        guard !helperStarted, !isChangingHold, !isHolding else { return .applied }
+        isBusy = true
+        defer { isBusy = false }
+        let generation = stopGeneration
+        let result = await engage { self.onlyWhileBrewing && self.stopGeneration == generation }
+        if result == .applied { await release() }
+        return result ?? .cancelled
     }
 
     /// Stop holding if we are, restoring normal sleep. For when the feature is
     /// switched off mid-session.
     public func stopIfHolding() async {
-        if isHolding { await release() }
+        stopGeneration &+= 1
+        wantsBrewingHold = false
+        holdOff = .none
+        await releaseIfNeeded()
     }
 
     /// Let the next tick try engaging again. For after an external fix (the
@@ -329,44 +304,58 @@ public final class ClosedDisplayAutoController {
     /// on the first engage of an app run; a cancel holds off until the session
     /// ends) and releases when it stops.
     public func autoTick(brewing: Bool) async {
-        guard onlyWhileBrewing else { return }
-        if brewing {
-            // The hold is only as good as the flag behind it. If the flag went
-            // missing underneath a live hold (deleted by hand, or by anything
-            // else touching the folder), the helper has already let sleep back
-            // on: drop the latch so this tick takes the hold again.
-            if isHolding, !isBusy, !launcher.isFlagPresent() { isHolding = false }
-            guard !isHolding, !isBusy, holdOff == .none else { return }
-            switch await engage() {
-            case .applied:
-                break
-            case .cancelled:
-                holdOff = .user
-            case .failed:
-                holdOff = .failure
-            }
-        } else {
+        await autoTick(brewing: { brewing })
+    }
+
+    public func autoTick(brewing: @MainActor () -> Bool) async {
+        wantsBrewingHold = onlyWhileBrewing && brewing()
+        guard wantsBrewingHold else {
             holdOff = .none
-            if isHolding {
-                await release()
-            }
+            await releaseIfNeeded()
+            return
+        }
+        if isHolding, !isChangingHold, !launcher.isFlagPresent() {
+            isHolding = false
+        }
+        guard !isHolding, !isChangingHold, holdOff == .none else { return }
+
+        isBusy = true
+        defer { isBusy = false }
+        let generation = stopGeneration
+        func stillWanted() -> Bool {
+            onlyWhileBrewing && generation == stopGeneration && wantsBrewingHold && brewing()
+        }
+        let result = await engage(whileWanted: stillWanted)
+        guard stillWanted() else {
+            if case .applied = result { await release() }
+            return
+        }
+        switch result {
+        case .applied, nil:
+            break
+        case .cancelled:
+            holdOff = .user
+        case .failed:
+            holdOff = .failure
         }
     }
 
-    /// Disable sleep via the helper. The first call of this app run spawns the
-    /// root helper (one administrator prompt); later ones just recreate the
-    /// flag, instantly and prompt-free.
-    @discardableResult
-    private func engage() async -> SleepSettingResult {
-        guard !isBusy else { return .cancelled }
-        isBusy = true
-        defer { isBusy = false }
+    private func releaseIfNeeded() async {
+        guard isHolding, !isChangingHold else { return }
+        await release()
+    }
+
+    private func engage(whileWanted stillWanted: @MainActor () -> Bool) async -> SleepSettingResult? {
         let launcher = self.launcher
-        let flagCreated = await Task.detached { launcher.createFlag() }.value
+        let flagCreated = await runWatchdogOperation { launcher.createFlag() }
         guard flagCreated else {
             let message = launcher.engageFailureMessage
             lastError = message
             return .failed(message)
+        }
+        guard stillWanted() else {
+            await release()
+            return nil
         }
         if helperStarted {
             lastError = nil
@@ -374,7 +363,7 @@ public final class ClosedDisplayAutoController {
             return .applied
         }
         let pid = self.appPID
-        let result = await Task.detached { launcher.startHelper(appPID: pid) }.value
+        let result = await runWatchdogOperation { launcher.startHelper(appPID: pid) }
         switch result {
         case .applied:
             lastError = nil
@@ -382,27 +371,27 @@ public final class ClosedDisplayAutoController {
             helperStarted = true
         case .cancelled:
             lastError = nil
-            await Task.detached { launcher.removeFlag() }.value
-            // Same reason as `release()`: if the backend could not let go,
-            // stay latched so a later tick retries instead of leaving
-            // `disablesleep` on with nothing tracking it.
-            isHolding = launcher.isFlagPresent()
+            await release()
         case .failed(let message):
             lastError = message
-            await Task.detached { launcher.removeFlag() }.value
-            isHolding = launcher.isFlagPresent()
+            await release()
         }
         return result
     }
 
-    /// Re-enable normal sleep: just delete the flag (no prompt); the helper
-    /// notices within a cycle and flips `disablesleep` back off.
     private func release() async {
+        isReleasing = true
+        defer { isReleasing = false }
         let launcher = self.launcher
-        await Task.detached { launcher.removeFlag() }.value
-        // Only drop the local latch when the backend agrees the hold is gone.
-        // A failed XPC release leaves the daemon holding `disablesleep`;
-        // clearing `isHolding` here would skip retries.
+        await runWatchdogOperation { launcher.removeFlag() }
         isHolding = launcher.isFlagPresent()
+    }
+}
+
+private func runWatchdogOperation<Result: Sendable>(_ operation: @escaping @Sendable () -> Result) async -> Result {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .utility).async {
+            continuation.resume(returning: operation())
+        }
     }
 }
