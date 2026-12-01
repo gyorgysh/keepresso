@@ -61,17 +61,17 @@ private func configured() -> HotspotFallbackConfig {
 }
 
 private final class PausedHotspotNetwork: HotspotNetworking, @unchecked Sendable {
-    let started = DispatchSemaphore(value: 0)
-    let proceed = DispatchSemaphore(value: 0)
+    var duringAssociation: (@MainActor @Sendable () -> Void)?
+    private let finished = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var connections = 0
     var connectionCount: Int { lock.lock(); defer { lock.unlock() }; return connections }
-    func waitUntilStarted() -> Bool { started.wait(timeout: .now() + 10) == .success }
+    func waitUntilFinished() -> Bool { finished.wait(timeout: .now() + 10) == .success }
     func snapshot() -> HotspotNetworkState { offline }
     func nearbyNetworks() throws -> [String] { ["My iPhone"] }
     func connect(ssid: String, password: String) throws {
-        started.signal()
-        guard proceed.wait(timeout: .now() + 10) == .success else { throw CancellationError() }
+        defer { finished.signal() }
+        DispatchQueue.main.sync { duringAssociation?() }
         try Task.checkCancellation()
         lock.lock(); connections += 1; lock.unlock()
     }
@@ -86,16 +86,36 @@ private struct TestHotspotCredentials: HotspotCredentialStoring {
     let network = PausedHotspotNetwork()
     let controller = HotspotFallbackController(network: network, credentials: TestHotspotCredentials(stored: "test-password"))
     var config = configured(); config.delaySeconds = 0; controller.config = config
+    network.duringAssociation = { [weak controller] in
+        var idle = active
+        idle.sessionActive = false
+        controller?.tick(conditions: idle)
+    }
     controller.tick(conditions: active)
-    let started = await waitOffPool { network.waitUntilStarted() }
-    #expect(started)
-    var idle = active; idle.sessionActive = false
-    controller.tick(conditions: idle)
-    network.proceed.signal()
-    try await Task.sleep(for: .milliseconds(50))
+    try #require(await waitOffPool { network.waitUntilFinished() })
     #expect(network.connectionCount == 0)
     #expect(controller.status == .waiting)
 }
+@Test @MainActor func mutingHotspotAlertsLetsTheCurrentConnectionFinish() async throws {
+    let network = PausedHotspotNetwork()
+    let controller = HotspotFallbackController(network: network, credentials: TestHotspotCredentials(stored: "test-password"))
+    controller.config = configured()
+    controller.onConnected = { _ in Issue.record("muted hotspot alert fired") }
+    network.duringAssociation = { [weak controller] in
+        controller?.config.notifyOnConnect = false
+        #expect(controller?.status == .connecting)
+    }
+    controller.retryNow()
+    controller.tick(conditions: active)
+    try #require(await waitOffPool { network.waitUntilFinished() })
+    let deadline = ContinuousClock.now + .seconds(2)
+    while controller.status == .connecting && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(network.connectionCount == 1)
+    #expect(controller.status == .connected)
+}
+
 @Test @MainActor func hotspotRetryNowChecksCredentialsImmediately() async throws {
     let network = PausedHotspotNetwork()
     let controller = HotspotFallbackController(network: network, credentials: TestHotspotCredentials(stored: nil))

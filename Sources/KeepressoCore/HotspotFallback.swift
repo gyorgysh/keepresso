@@ -116,7 +116,9 @@ public final class HotspotFallbackController {
     }
     public var config = HotspotFallbackConfig() {
         didSet {
-            if config != oldValue {
+            var previous = oldValue
+            previous.notifyOnConnect = config.notifyOnConnect
+            if config != previous {
                 policy.reset(); task?.cancel(); lastPoll = nil; retryImmediately = false
                 status = config.enabled ? .waiting : .off
             }
@@ -181,7 +183,7 @@ public final class HotspotFallbackController {
             switch result {
             case .success:
                 self.status = .connected
-                if config.notifyOnConnect { self.onConnected?(config.ssid) }
+                if self.config.notifyOnConnect { self.onConnected?(config.ssid) }
             case .failure(HotspotWiFiError.missingPassword): self.status = .needsPassword
             case .failure(let error): self.status = .failed(error.localizedDescription)
             }
