@@ -165,6 +165,9 @@ final class AppModel {
         if loaded.thermalSafety != nil || (loaded.hotspotFallback.enabled && loaded.hotspotFallback.notifyOnConnect) {
             notifier.requestAuthorization()
         }
+        session.triggerObservationsReady = { [weak self] in
+            self?.refreshTriggerObservations() ?? true
+        }
         applyTriggerGate()
         session.triggerDescriber = { [weak self] in
             guard let states = self?.ruleStates() else { return nil }
@@ -529,6 +532,20 @@ final class AppModel {
     }
 
     @ObservationIgnored private let gate: TriggerGateController
+    @ObservationIgnored private var lastProcessWakeTime: UInt64?
+
+    func invalidateSleepingObservations() {
+        gate.invalidateProcessObservations()
+    }
+
+    private func refreshTriggerObservations() -> Bool {
+        if let wakeTime = ProcessWakeTime.read(), wakeTime != lastProcessWakeTime {
+            let isFirstReading = lastProcessWakeTime == nil
+            lastProcessWakeTime = wakeTime
+            if !isFirstReading { invalidateSleepingObservations() }
+        }
+        return gate.triggerObservationsReady()
+    }
 
     private func applyTriggerGate() {
         gate.rebuild(

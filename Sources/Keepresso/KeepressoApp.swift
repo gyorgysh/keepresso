@@ -216,6 +216,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if AppModel.runsFromApplicationsFolder {
             model.refreshAgentHookStatuses()
         }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak model] _ in
+            MainActor.assumeIsolated { model?.invalidateSleepingObservations() }
+        }
         ticker.start()
         model.registerHotKey()
         model.startOnLaunchIfNeeded()

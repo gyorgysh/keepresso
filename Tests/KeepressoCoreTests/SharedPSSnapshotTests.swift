@@ -59,6 +59,42 @@ private final class SnapshotClock: @unchecked Sendable {
     #expect(stub.callCount == 2)
 }
 
+@Test func sharedPSSnapshotDiscardsAReadThatSpansInvalidation() async throws {
+    let clock = SnapshotClock()
+    let started = DispatchSemaphore(value: 0)
+    let finish = DispatchSemaphore(value: 0)
+    let previous = clock.now
+    let snapshot = SharedPSSnapshot(now: { clock.now }, run: {
+        guard clock.now == previous else { return "new" }
+        started.signal()
+        _ = finish.wait(timeout: .now() + .seconds(30))
+        return "old"
+    })
+    let readFinished = DispatchSemaphore(value: 0)
+    let result = Locked<String?>(nil)
+    Thread {
+        result.value = snapshot.fetchRaw()
+        readFinished.signal()
+    }.start()
+    try #require(started.wait(timeout: .now() + .seconds(30)) == .success)
+    clock.advance(600)
+    snapshot.invalidate()
+    finish.signal()
+    try #require(readFinished.wait(timeout: .now() + .seconds(30)) == .success)
+    #expect(result.value == nil)
+    #expect(snapshot.fetchRaw() == "new")
+}
+
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
+}
+
 @Test func sharedPSSnapshotDerivesCommandListing() {
     let rich = """
         1 0 0.5 ?? /bin/zsh

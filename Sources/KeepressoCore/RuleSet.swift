@@ -293,6 +293,7 @@ public struct TriggerFactory {
     private let steam: SteamDownloadMonitoring
     private let now: () -> Date
     private let agentMonitor: PSAgentActivityMonitor?
+    private let sharedPS: SharedPSSnapshot
 
     public init(
         powerSource: PowerSourceMonitoring = IOKitPowerSourceMonitor(),
@@ -315,6 +316,7 @@ public struct TriggerFactory {
         now: @escaping () -> Date = Date.init
     ) {
         let sharedPS = SharedPSSnapshot(now: now)
+        self.sharedPS = sharedPS
         let resolvedProcesses = processes ?? PSProcessLister(
             now: now, fetch: sharedPS.fetchCommandListing)
         let resolvedAgents: AgentActivityMonitoring
@@ -352,6 +354,20 @@ public struct TriggerFactory {
     /// agent rule is in the live engine. No-op when a test injected a fake.
     public func setAgentEvidenceEnabled(_ enabled: Bool) {
         agentMonitor?.evidenceEnabled = enabled
+    }
+
+    func invalidateProcessObservations() {
+        sharedPS.invalidate()
+        agentMonitor?.invalidate()
+        (processes as? PSProcessLister)?.invalidate()
+    }
+
+    func prepareAgentObservations() -> Bool {
+        agentMonitor?.prepareFreshSnapshotIfNeeded() ?? true
+    }
+
+    func prepareProcessObservations() -> Bool {
+        (processes as? PSProcessLister)?.prepareFreshSnapshotIfNeeded() ?? true
     }
 
     /// Build the live trigger for one rule.

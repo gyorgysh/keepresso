@@ -169,7 +169,10 @@ public final class PSAgentActivityMonitor: AgentActivityMonitoring, @unchecked S
     private var cached: AgentSnapshot = .empty
     private var lastFetch: Date?
     private var isRefreshing = false
+    private let refreshQueue = DispatchQueue(label: "keepresso.ps-refresh", qos: .utility)
     private var scans: UInt64 = 0
+    private var generation: UInt64 = 0
+    private var waitingForFreshSnapshot = false
     /// When false, a refresh only parses `ps` into sessions and skips
     /// transcript walks, hook-record reads, cwd lookups, and origin
     /// classification. The trigger factory turns this off when no agent rule
@@ -215,34 +218,52 @@ public final class PSAgentActivityMonitor: AgentActivityMonitoring, @unchecked S
         self.classifyOrigin = classifyOrigin
     }
 
+    public func invalidate() {
+        withLock {
+            generation &+= 1
+            cached = .empty
+            lastFetch = nil
+            waitingForFreshSnapshot = true
+        }
+    }
+
+    func prepareFreshSnapshotIfNeeded() -> Bool {
+        if withLock({ waitingForFreshSnapshot }) { _ = current }
+        return withLock { !waitingForFreshSnapshot }
+    }
+
     public var current: AgentSnapshot {
-        let (snapshot, shouldRefresh) = withLock { () -> (AgentSnapshot, Bool) in
+        let (snapshot, requestedGeneration) = withLock { () -> (AgentSnapshot, UInt64?) in
             let isStale = lastFetch.map { now().timeIntervalSince($0) >= ttl } ?? true
             let shouldRefresh = isStale && !isRefreshing
             if shouldRefresh { isRefreshing = true }
-            return (cached, shouldRefresh)
+            return (cached, shouldRefresh ? generation : nil)
         }
 
-        if shouldRefresh {
-            Task.detached { [weak self] in
+        if let requestedGeneration {
+            refreshQueue.async { [weak self] in
                 guard let self else { return }
                 guard let raw = self.fetch() else {
                     self.withLock {
-                        self.lastFetch = self.now()
                         self.isRefreshing = false
+                        if self.generation == requestedGeneration { self.lastFetch = self.now() }
                     }
                     return
                 }
                 var sessions = Self.sessions(from: Self.parse(raw))
-                let collectEvidence = self.withLock { self.evidenceEnabledStorage }
+                let collectEvidence = self.withLock {
+                    self.generation == requestedGeneration && self.evidenceEnabledStorage
+                }
                 if collectEvidence {
                     sessions = self.decorateWithEvidence(sessions)
                 }
                 self.withLock {
+                    self.isRefreshing = false
+                    guard self.generation == requestedGeneration else { return }
                     self.scans &+= 1
                     self.cached = AgentSnapshot(sessions: sessions, scan: self.scans)
                     self.lastFetch = self.now()
-                    self.isRefreshing = false
+                    self.waitingForFreshSnapshot = false
                 }
             }
         }
@@ -1175,6 +1196,14 @@ public final class AgentActivityTrigger: Trigger {
     /// on the next tick that does not make the same edge, and consumed by
     /// ``consumeJustWentIdle()``.
     public private(set) var justWentIdle = false
+
+    func discardObservations() {
+        smoothing.removeAll()
+        sessionStates.removeAll()
+        wasWorking = false
+        justWentIdle = false
+        lastScan = 0
+    }
 
     /// One-shot read of the working-to-idle edge: returns the latched flag
     /// and clears it. The host reads through this (not the raw property) so

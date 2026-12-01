@@ -102,6 +102,47 @@ public final class TriggerGateController {
         return states
     }
 
+    public static let freshObservationTimeout: TimeInterval = 15
+
+    private var observationsInvalidatedAt: Date?
+
+    public func invalidateProcessObservations() {
+        factory.invalidateProcessObservations()
+        observationsInvalidatedAt = now()
+        cachedStates = nil
+        cachedAt = nil
+        for trigger in engine?.triggers ?? [] {
+            let grace = trigger as? GracePeriodTrigger
+            let inner = grace?.wrappedTrigger ?? trigger
+            guard inner is AgentActivityTrigger || inner is ProcessTrigger else { continue }
+            grace?.resetGrace()
+            (inner as? AgentActivityTrigger)?.discardObservations()
+        }
+    }
+
+    public func triggerObservationsReady() -> Bool {
+        let needsAgents = engineRules.contains {
+            if case .agentActivity = $0 { return true }
+            return false
+        }
+        let needsProcesses = engineRules.contains {
+            if case .process = $0 { return true }
+            return false
+        }
+        let agentsReady = !needsAgents || factory.prepareAgentObservations()
+        let processesReady = !needsProcesses || factory.prepareProcessObservations()
+        if agentsReady && processesReady {
+            observationsInvalidatedAt = nil
+            return true
+        }
+        guard let invalidatedAt = observationsInvalidatedAt else { return true }
+        if now().timeIntervalSince(invalidatedAt) >= Self.freshObservationTimeout {
+            observationsInvalidatedAt = nil
+            return true
+        }
+        return false
+    }
+
     /// Whether any live agent-activity trigger flipped from working to idle
     /// on its most recent ``Trigger/tick()``. The host reads this after
     /// reconcile to fire the agent-idle outbound hook. False when gating is

@@ -15,6 +15,8 @@ public final class SessionController {
     /// Whether a session is currently keeping the Mac awake.
     public private(set) var isActive: Bool = false
 
+    @ObservationIgnored public var triggerObservationsReady: () -> Bool = { true }
+
     /// Duration policy for the active (or most recently configured) session.
     public private(set) var mode: SessionMode = .indefinite
 
@@ -672,7 +674,9 @@ public final class SessionController {
 
         if let triggerGate {
             triggerGate.tick()
-            let gateOn = triggerGate.isSatisfied()
+            let gateOn = triggerObservationsReady()
+                ? triggerGate.isSatisfied()
+                : isActive && !leaseHeld
             let want = gateOn || leaseDemand
             if want, isActive { leaseHeld = !gateOn }
             if want, !isActive {
