@@ -123,6 +123,19 @@ private final class GateFakeDisplays: DisplayMonitoring {
     #expect(gate.triggerObservationsReady())
 }
 
+@MainActor
+@Test func timeAsleepDoesNotConsumeTheProcessRefreshTimeout() {
+    let clock = TestClock(Date(timeIntervalSinceReferenceDate: 0))
+    let lister = PSProcessLister(now: { clock.now }, fetch: { nil })
+    let gate = TriggerGateController(factory: TriggerFactory(processes: lister), now: { clock.now })
+    gate.rebuild(rules: [.process("Xcode")], combine: .any, enabled: true)
+    gate.invalidateProcessObservations()
+    clock.now += 3600
+    #expect(!gate.triggerObservationsReady())
+    clock.now += TriggerGateController.freshObservationTimeout
+    #expect(gate.triggerObservationsReady())
+}
+
 private final class TestClock: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Date

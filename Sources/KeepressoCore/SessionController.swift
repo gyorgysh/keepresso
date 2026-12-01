@@ -682,8 +682,9 @@ public final class SessionController {
         }
 
         if let triggerGate {
+            let observationsReady = triggerObservationsReady()
             triggerGate.tick()
-            let gateOn = triggerObservationsReady()
+            let gateOn = observationsReady
                 ? triggerGate.isSatisfied()
                 : isActive && !leaseHeld
             let want = gateOn || leaseDemand

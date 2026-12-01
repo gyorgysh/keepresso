@@ -104,11 +104,17 @@ public final class TriggerGateController {
 
     public static let freshObservationTimeout: TimeInterval = 15
 
-    private var observationsInvalidatedAt: Date?
+    private enum RefreshWait {
+        case inactive
+        case awaitingFirstCheck
+        case waiting(until: Date)
+    }
+
+    private var refreshWait = RefreshWait.inactive
 
     public func invalidateProcessObservations() {
         factory.invalidateProcessObservations()
-        observationsInvalidatedAt = now()
+        refreshWait = .awaitingFirstCheck
         cachedStates = nil
         cachedAt = nil
         for trigger in engine?.triggers ?? [] {
@@ -121,6 +127,7 @@ public final class TriggerGateController {
     }
 
     public func triggerObservationsReady() -> Bool {
+        if case .inactive = refreshWait { return true }
         let needsAgents = engineRules.contains {
             if case .agentActivity = $0 { return true }
             return false
@@ -132,13 +139,17 @@ public final class TriggerGateController {
         let agentsReady = !needsAgents || factory.prepareAgentObservations()
         let processesReady = !needsProcesses || factory.prepareProcessObservations()
         if agentsReady && processesReady {
-            observationsInvalidatedAt = nil
+            refreshWait = .inactive
             return true
         }
-        guard let invalidatedAt = observationsInvalidatedAt else { return true }
-        if now().timeIntervalSince(invalidatedAt) >= Self.freshObservationTimeout {
-            observationsInvalidatedAt = nil
+        switch refreshWait {
+        case .awaitingFirstCheck:
+            refreshWait = .waiting(until: now().addingTimeInterval(Self.freshObservationTimeout))
+        case .waiting(let deadline) where now() >= deadline:
+            refreshWait = .inactive
             return true
+        default:
+            break
         }
         return false
     }

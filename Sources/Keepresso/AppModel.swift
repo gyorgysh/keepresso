@@ -988,6 +988,8 @@ final class AppModel {
     }
 
     func handleSystemWake() {
+        lastProcessWakeTime = ProcessWakeTime.read()
+        invalidateSleepingObservations()
         if handleAutomationWake() { return }
         guard let config = settings.wakeSchedule,
               WakeAndBrewPolicy.shouldStartSession(config: config, wakeDate: Date())

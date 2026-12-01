@@ -1700,6 +1700,31 @@ private func leaseSummary(
 }
 
 @MainActor
+@Test func freshAgentSnapshotIsConsumedBeforeDecidingToEndABrew() {
+    final class Monitor: AgentActivityMonitoring {
+        var current = AgentSnapshot()
+    }
+    let (controller, assertions, _) = makeController()
+    let monitor = Monitor()
+    let working = AgentSession(pid: 10, agent: "codex", tty: nil, cpuPercent: 0, hookState: .working)
+    monitor.current = AgentSnapshot(sessions: [working], scan: 1)
+    let trigger = AgentActivityTrigger(monitor: monitor)
+    controller.triggerGate = TriggerEngine(combine: .any, triggers: [trigger])
+    controller.reconcile()
+    #expect(controller.isActive)
+
+    trigger.discardObservations()
+    monitor.current = .empty
+    controller.triggerObservationsReady = {
+        monitor.current = AgentSnapshot(sessions: [working], scan: 2)
+        return true
+    }
+    controller.reconcile()
+    #expect(controller.isActive)
+    #expect(assertions.held == [.system])
+}
+
+@MainActor
 @Test func leaseDemandStillStartsWhileWaitingForFreshReadings() {
     let (controller, assertions, _) = makeController()
     let provider = FakeLeaseProvider()
