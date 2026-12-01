@@ -104,3 +104,31 @@ private final class GateFakeDisplays: DisplayMonitoring {
     #expect(gate.ruleStates()?.first?.satisfied == false)
     #expect(gate.ruleStates()?.first?.inGrace == false)
 }
+
+@MainActor
+@Test func gateStopsWaitingForFreshReadingsAfterTheTimeout() async throws {
+    let clock = TestClock(Date(timeIntervalSinceReferenceDate: 0))
+    let processes = PSProcessLister(now: { clock.now }, fetch: { nil })
+    let factory = TriggerFactory(processes: processes, now: { clock.now })
+    let gate = TriggerGateController(factory: factory, now: { clock.now })
+    gate.rebuild(rules: [.process("Xcode")], combine: .any, enabled: true)
+    #expect(gate.triggerObservationsReady())
+
+    gate.invalidateProcessObservations()
+    #expect(!gate.triggerObservationsReady())
+    clock.now += TriggerGateController.freshObservationTimeout - 1
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(!gate.triggerObservationsReady())
+    clock.now += 1
+    #expect(gate.triggerObservationsReady())
+}
+
+private final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Date
+    init(_ start: Date) { stored = start }
+    var now: Date {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
+}

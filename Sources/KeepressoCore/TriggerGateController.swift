@@ -102,8 +102,13 @@ public final class TriggerGateController {
         return states
     }
 
+    public static let freshObservationTimeout: TimeInterval = 15
+
+    private var observationsInvalidatedAt: Date?
+
     public func invalidateProcessObservations() {
         factory.invalidateProcessObservations()
+        observationsInvalidatedAt = now()
         cachedStates = nil
         cachedAt = nil
         for trigger in engine?.triggers ?? [] {
@@ -126,7 +131,16 @@ public final class TriggerGateController {
         }
         let agentsReady = !needsAgents || factory.prepareAgentObservations()
         let processesReady = !needsProcesses || factory.prepareProcessObservations()
-        return agentsReady && processesReady
+        if agentsReady && processesReady {
+            observationsInvalidatedAt = nil
+            return true
+        }
+        guard let invalidatedAt = observationsInvalidatedAt else { return true }
+        if now().timeIntervalSince(invalidatedAt) >= Self.freshObservationTimeout {
+            observationsInvalidatedAt = nil
+            return true
+        }
+        return false
     }
 
     /// Whether any live agent-activity trigger flipped from working to idle

@@ -1639,21 +1639,41 @@ private func leaseSummary(
 }
 
 @MainActor
-@Test func fullWakeWaitsForNewTriggerEvidence() {
+@Test func aWakeHoldsTheGateVerdictUntilFreshReadings() {
     let (controller, assertions, _) = makeController()
     let gate = StubGate(true)
     var ready = false
     controller.triggerObservationsReady = { ready }
     controller.triggerGate = gate
     controller.reconcile()
-    #expect(gate.ticks == 0)
     #expect(!controller.isActive)
     #expect(assertions.held.isEmpty)
 
     ready = true
     controller.reconcile()
-    #expect(gate.ticks == 1)
     #expect(controller.isActive)
+
+    ready = false
+    gate.satisfied = false
+    controller.reconcile()
+    #expect(controller.isActive)
+
+    ready = true
+    controller.reconcile()
+    #expect(!controller.isActive)
+}
+
+@MainActor
+@Test func leaseDemandStillStartsWhileWaitingForFreshReadings() {
+    let (controller, assertions, _) = makeController()
+    let provider = FakeLeaseProvider()
+    controller.leases = provider
+    controller.triggerObservationsReady = { false }
+    controller.triggerGate = StubGate(false)
+    provider.summaries = [leaseSummary()]
+    controller.reconcile()
+    #expect(controller.isActive)
+    #expect(assertions.held == [.system])
 }
 
 @MainActor

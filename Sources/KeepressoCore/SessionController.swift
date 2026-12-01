@@ -668,15 +668,15 @@ public final class SessionController {
             }
         }
 
-        guard triggerGate == nil || triggerObservationsReady() else { return }
-
         if triggerGate == nil, !isActive, !leaseDemand, let paused = safetyPausedManual {
             resumeSafetyPausedSession(paused, at: instant)
         }
 
         if let triggerGate {
             triggerGate.tick()
-            let gateOn = triggerGate.isSatisfied()
+            let gateOn = triggerObservationsReady()
+                ? triggerGate.isSatisfied()
+                : isActive && !leaseHeld
             let want = gateOn || leaseDemand
             if want, isActive { leaseHeld = !gateOn }
             if want, !isActive {

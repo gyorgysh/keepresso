@@ -166,7 +166,7 @@ final class AppModel {
             notifier.requestAuthorization()
         }
         session.triggerObservationsReady = { [weak self] in
-            self?.refreshTriggerObservations() ?? false
+            self?.refreshTriggerObservations() ?? true
         }
         applyTriggerGate()
         session.triggerDescriber = { [weak self] in
@@ -540,8 +540,9 @@ final class AppModel {
 
     private func refreshTriggerObservations() -> Bool {
         if let wakeTime = ProcessWakeTime.read(), wakeTime != lastProcessWakeTime {
+            let isFirstReading = lastProcessWakeTime == nil
             lastProcessWakeTime = wakeTime
-            invalidateSleepingObservations()
+            if !isFirstReading { invalidateSleepingObservations() }
         }
         return gate.triggerObservationsReady()
     }
