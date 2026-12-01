@@ -79,6 +79,7 @@ public final class ClosedDisplayController {
     private var lastDimAt: Date?
     private var lastRefreshedAt: Date?
     private var readGeneration = 0
+    private var appliedGeneration = 0
     private let now: () -> Date
     /// How long a successful read may be trusted for menu-driven refreshes.
     public static let refreshFreshness: TimeInterval = 20
@@ -250,11 +251,9 @@ public final class ClosedDisplayController {
             return
         }
         let control = self.control
-        let generation = readGeneration
+        let generation = beginRead()
         let value = await Task.detached { control.isSleepDisabled() }.value
-        guard !isBusy, generation == readGeneration else { return }
-        isEnabled = value
-        lastRefreshedAt = now()
+        applyReading(value, generation: generation)
     }
 
     /// Blocking re-read, for the one caller that cannot await: quit-time
@@ -268,9 +267,19 @@ public final class ClosedDisplayController {
     /// ``refresh(force:)``: that write is the authoritative state.
     public func refreshBlocking() {
         guard !isBusy else { return }
-        let generation = readGeneration
+        let generation = beginRead()
         let value = control.isSleepDisabled()
-        guard !isBusy, generation == readGeneration else { return }
+        applyReading(value, generation: generation)
+    }
+
+    private func beginRead() -> Int {
+        readGeneration += 1
+        return readGeneration
+    }
+
+    private func applyReading(_ value: Bool?, generation: Int) {
+        guard !isBusy, generation >= appliedGeneration else { return }
+        appliedGeneration = generation
         isEnabled = value
         lastRefreshedAt = now()
     }
@@ -279,7 +288,7 @@ public final class ClosedDisplayController {
     public func set(_ enabled: Bool, allowAuthorizationPrompt: Bool = true) async -> SleepSettingResult {
         guard !isBusy else { return .cancelled }
         isBusy = true
-        readGeneration += 1
+        appliedGeneration = beginRead()
         defer { isBusy = false }
         let control = self.control
         let result = await Task.detached {

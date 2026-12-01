@@ -13,7 +13,12 @@ private final class FakeSleepControl: SleepSettingControlling, @unchecked Sendab
         _result = result
     }
 
-    func isSleepDisabled() -> Bool? { lock.withLock { _disabled } }
+    var afterRead: (@Sendable () -> Void)?
+    func isSleepDisabled() -> Bool? {
+        let value = lock.withLock { _disabled }
+        afterRead?()
+        return value
+    }
 
     func setSleepDisabled(_ disabled: Bool) -> SleepSettingResult {
         lock.withLock {
@@ -52,6 +57,21 @@ private final class FakeSleepControl: SleepSettingControlling, @unchecked Sendab
     _ = fake.setSleepDisabled(false)
     await controller.refresh(force: true)
     #expect(controller.isEnabled == false)
+}
+
+@MainActor
+@Test func olderMenuReadCannotReplaceANewerClosedDisplayReading() async {
+    let fake = FakeSleepControl(initial: false)
+    let controller = ClosedDisplayController(control: fake)
+    fake.afterRead = {
+        DispatchQueue.main.sync {
+            fake.afterRead = nil
+            _ = fake.setSleepDisabled(true)
+            controller.refreshBlocking()
+        }
+    }
+    await controller.refresh(force: true)
+    #expect(controller.isEnabled == true)
 }
 
 @MainActor
