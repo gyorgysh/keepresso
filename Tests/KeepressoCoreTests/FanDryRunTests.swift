@@ -8,6 +8,7 @@ private final class FakeFanHelper: PrivilegedHelperCalling, @unchecked Sendable 
     private(set) var calls: [String] = []
     var accepts = true
     var refusalsBeforeAccepting = 0
+    var releaseSucceeds = true
     var answersPing = true
 
     func ping() -> Bool { answersPing }
@@ -20,7 +21,7 @@ private final class FakeFanHelper: PrivilegedHelperCalling, @unchecked Sendable 
     func setFanHold(_ holding: Bool, percent: Int) -> Bool {
         lock.lock()
         calls.append(holding ? "hold(\(percent))" : "release")
-        var ok = accepts || !holding
+        var ok = holding ? accepts : releaseSucceeds
         if holding, ok, refusalsBeforeAccepting > 0 {
             refusalsBeforeAccepting -= 1
             ok = false
@@ -246,4 +247,43 @@ private actor AsyncGate {
     func pause() async {
         try? await Task.sleep(for: .seconds(60))
     }
+}
+
+@MainActor
+@Test func cooldownReleaseSupersedesBoostWaitingForFanTest() async {
+    let helper = FakeFanHelper()
+    var resumePreparation: CheckedContinuation<Void, Never>?
+    let hold = ThermalFanHold(helper: helper, prepareBoost: {
+        await withCheckedContinuation { resumePreparation = $0 }
+    }, report: { _ in Issue.record("unexpected helper failure") })
+
+    hold.set(80)
+    while resumePreparation == nil { await Task.yield() }
+    hold.set(nil)
+    resumePreparation?.resume()
+    await hold.write?.value
+    #expect(helper.recorded == ["release"])
+    #expect(!hold.occupiesFans)
+}
+
+@MainActor
+@Test func thermalFanReleaseRetriesAfterHelperReturns() async {
+    let helper = FakeFanHelper()
+    let hold = ThermalFanHold(helper: helper, prepareBoost: {}, report: { _ in
+        Issue.record("unexpected boost failure")
+    })
+    hold.set(80)
+    await hold.write?.value
+    helper.releaseSucceeds = false
+    hold.set(nil)
+    await hold.write?.value
+    #expect(hold.occupiesFans)
+    for _ in 0..<3 { hold.tick(helperInstalled: false) }
+    #expect(helper.recorded == ["hold(80)", "release"])
+
+    helper.releaseSucceeds = true
+    for _ in 0..<3 { hold.tick(helperInstalled: true) }
+    await hold.write?.value
+    #expect(helper.recorded == ["hold(80)", "release", "release"])
+    #expect(!hold.occupiesFans)
 }

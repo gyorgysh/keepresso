@@ -102,6 +102,7 @@ public enum ThermalEffect: Equatable, Sendable {
     case restoreFans
     case pauseBrewing
     case resumeBrewing
+    case disarm
 }
 
 /// The guard's memory between 1 Hz steps.
@@ -205,7 +206,7 @@ public enum ThermalGuard {
 /// release a latched safety measure, mirroring how a `nil` thermal sample
 /// freezes the guard.
 public struct ThermalArming: Sendable, Equatable {
-    private var lidClosed = false
+    public private(set) var lidClosed = false
     private var overrideActive = false
 
     public init() {}
@@ -224,12 +225,21 @@ public struct ThermalArming: Sendable, Equatable {
 @MainActor
 @Observable
 public final class ThermalGuardController {
-    /// The user's configuration; `nil` = feature off. Changing it resets the
-    /// state machine, first emitting the releases a latched state would
-    /// otherwise strand (boosted fans, a paused session).
+    /// A stopped guard keeps its pause through edits while stop-brewing is enabled.
     public var config: ThermalSafetyConfig? {
         didSet {
             guard config != oldValue else { return }
+            if state.stage == .stopped, let config, let oldValue, config.stopBrewing {
+                if config.mode != oldValue.mode || config.sustainSeconds != oldValue.sustainSeconds {
+                    // Recovery now needs a full dwell under the new settings.
+                    state.underSeconds = 0
+                }
+                if config.fanBoostPercent != oldValue.fanBoostPercent {
+                    updateStoppedFans = true
+                }
+                return
+            }
+            updateStoppedFans = false
             pendingReleases += releaseEffects(for: state.stage)
             state = ThermalGuardState()
             lastSampleFailed = false
@@ -246,6 +256,7 @@ public final class ThermalGuardController {
 
     private let pressure: ThermalPressureReading
     private let sensors: ThermalSensorReading
+    private var updateStoppedFans = false
     private var pendingReleases: [ThermalEffect] = []
 
     public init(
@@ -273,15 +284,15 @@ public final class ThermalGuardController {
     ///
     /// `armed` is the host's ``ThermalArming`` verdict. While disarmed the
     /// signal is still sampled (the live UI keeps its readings) but the state
-    /// machine never escalates, and any latched stage releases immediately:
-    /// opening the lid ends the emergency, so fans and the session come back
-    /// on that very tick rather than waiting out the cool-down dwell.
-    public func tick(armed: Bool) -> [ThermalEffect] {
+    /// machine never escalates. A stopped guard keeps monitoring until it
+    /// has cooled or the lid opens, even after it lifts its own override.
+    public func tick(armed: Bool, stillLidClosed: Bool = false) -> [ThermalEffect] {
         var effects = pendingReleases
         pendingReleases = []
+        defer { updateStoppedFans = false }
         guard let config else { return effects }
         let sample = sample(for: config.mode)
-        guard armed else {
+        guard armed || (stillLidClosed && state.stage == .stopped) else {
             if state != ThermalGuardState() {
                 effects.append(contentsOf: releaseEffects(for: state.stage))
                 state = ThermalGuardState()
@@ -291,17 +302,18 @@ public final class ThermalGuardController {
         let (next, stepEffects) = ThermalGuard.step(state, sample: sample, config: config)
         state = next
         effects.append(contentsOf: stepEffects)
+        if updateStoppedFans, state.stage == .stopped {
+            effects.append(config.fanBoostPercent.map(ThermalEffect.boostFans) ?? .restoreFans)
+        }
         return effects
     }
 
-    /// The three-way verdict ``SessionController`` latches on. `.hot` only in
-    /// the stopped stage; `.unknown` while off (leave whatever latch exists
-    /// alone) or while a stopped guard can't read its signal.
+    /// A stopped guard owns the pause even if a battery pause masked its first hot reading.
     public var readingForSession: ThermalReading {
         guard config != nil else { return .unknown }
         switch state.stage {
         case .stopped:
-            return lastSampleFailed ? .unknown : .hot
+            return .hot
         case .clear, .fansBoosted:
             return .clear
         }
@@ -325,7 +337,7 @@ public final class ThermalGuardController {
         switch stage {
         case .clear: return []
         case .fansBoosted: return [.restoreFans]
-        case .stopped: return [.restoreFans, .resumeBrewing]
+        case .stopped: return [.restoreFans, .disarm]
         }
     }
 }

@@ -159,8 +159,35 @@ private let pressureConfig = ThermalSafetyConfig(
     controller.config = nil
     #expect(controller.readingForSession == .unknown)
     let released = controller.tick(armed: true)
-    #expect(released == [.restoreFans, .resumeBrewing])
+    #expect(released == [.restoreFans, .disarm])
     #expect(controller.tick(armed: true).isEmpty)
+}
+
+@MainActor
+@Test func losingFanBoostDoesNotEndThermalCooldown() {
+    final class Pressure: ThermalPressureReading {
+        var current: ThermalPressureLevel? = .serious
+    }
+    let pressure = Pressure()
+    let controller = ThermalGuardController(pressure: pressure)
+    var config = ThermalSafetyConfig(sustainSeconds: 5, fanBoostPercent: 80)
+    controller.config = config
+    let effects = (0..<10).flatMap { _ in controller.tick(armed: true) }
+    #expect(effects == [.boostFans(percent: 80), .pauseBrewing])
+
+    config.fanBoostPercent = nil
+    controller.config = config
+    #expect(controller.tick(armed: false, stillLidClosed: true) == [.restoreFans])
+    #expect(controller.readingForSession == .hot)
+
+    config.fanBoostPercent = 80
+    controller.config = config
+    #expect(controller.tick(armed: false, stillLidClosed: true) == [.boostFans(percent: 80)])
+    #expect(controller.readingForSession == .hot)
+
+    pressure.current = .fair
+    for _ in 0..<4 { #expect(controller.tick(armed: false, stillLidClosed: true).isEmpty) }
+    #expect(controller.tick(armed: false, stillLidClosed: true) == [.restoreFans, .resumeBrewing])
 }
 
 @MainActor
@@ -198,7 +225,7 @@ private let pressureConfig = ThermalSafetyConfig(
     #expect(effects == [.boostFans(percent: 80), .pauseBrewing])
 
     let released = controller.tick(armed: false)
-    #expect(released == [.restoreFans, .resumeBrewing])
+    #expect(released == [.restoreFans, .disarm])
     #expect(controller.state.stage == .clear)
     #expect(controller.tick(armed: false).isEmpty)
 
@@ -255,4 +282,63 @@ private let pressureConfig = ThermalSafetyConfig(
         let data = try JSONEncoder().encode(config)
         #expect(try JSONDecoder().decode(ThermalSafetyConfig.self, from: data) == config)
     }
+}
+
+@MainActor
+@Test func stoppedGuardWaitsForCoolingAfterItDropsTheSleepOverride() {
+    final class Pressure: ThermalPressureReading {
+        var current: ThermalPressureLevel? = .serious
+    }
+    let pressure = Pressure()
+    let controller = ThermalGuardController(pressure: pressure)
+    controller.config = ThermalSafetyConfig(sustainSeconds: 5)
+    var arming = ThermalArming()
+    let armed = arming.update(lidClosed: true, sleepOverrideActive: true)
+    for _ in 0..<4 { #expect(controller.tick(armed: armed).isEmpty) }
+    #expect(controller.tick(armed: armed) == [.pauseBrewing])
+
+    let overrideReleased = arming.update(lidClosed: nil, sleepOverrideActive: false)
+    #expect(controller.tick(armed: overrideReleased, stillLidClosed: arming.lidClosed).isEmpty)
+    #expect(controller.readingForSession == .hot)
+    pressure.current = nil
+    #expect(controller.tick(armed: overrideReleased, stillLidClosed: arming.lidClosed).isEmpty)
+    #expect(controller.state.stage == .stopped)
+    #expect(controller.readingForSession == .hot)
+    pressure.current = .fair
+    for _ in 0..<4 { #expect(controller.tick(armed: overrideReleased, stillLidClosed: arming.lidClosed).isEmpty) }
+    #expect(controller.tick(armed: overrideReleased, stillLidClosed: arming.lidClosed) == [.restoreFans, .resumeBrewing])
+}
+
+@MainActor
+@Test func changedThresholdRequiresFreshRecoveryReadingsWhileStopped() {
+    final class Pressure: ThermalPressureReading {
+        var current: ThermalPressureLevel? = .serious
+    }
+    let pressure = Pressure()
+    let controller = ThermalGuardController(pressure: pressure)
+    var config = pressureConfig
+    controller.config = config
+    for _ in 0..<5 { _ = controller.tick(armed: true) }
+    pressure.current = .fair
+    for _ in 0..<4 { #expect(controller.tick(armed: false, stillLidClosed: true).isEmpty) }
+
+    config.mode = .pressure(atOrAbove: .critical)
+    controller.config = config
+    for _ in 0..<4 { #expect(controller.tick(armed: false, stillLidClosed: true).isEmpty) }
+    #expect(controller.readingForSession == .hot)
+    #expect(controller.tick(armed: false, stillLidClosed: true) == [.restoreFans, .resumeBrewing])
+}
+
+@MainActor
+@Test func openingTheLidDuringCooldownDisarmsWithoutReportingRecovery() {
+    final class Pressure: ThermalPressureReading {
+        var current: ThermalPressureLevel? = .serious
+    }
+    let controller = ThermalGuardController(pressure: Pressure())
+    controller.config = pressureConfig
+    for _ in 0..<5 { _ = controller.tick(armed: true) }
+    #expect(controller.tick(armed: false, stillLidClosed: true).isEmpty)
+    #expect(controller.tick(armed: false, stillLidClosed: false) == [.restoreFans, .disarm])
+    #expect(controller.readingForSession == .clear)
+    #expect(controller.tick(armed: false, stillLidClosed: false).isEmpty)
 }

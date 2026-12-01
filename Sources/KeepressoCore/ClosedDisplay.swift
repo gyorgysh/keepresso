@@ -20,6 +20,11 @@ public protocol SleepSettingControlling: AnyObject, Sendable {
     func isSleepDisabled() -> Bool?
 
     func setSleepDisabled(_ disabled: Bool) -> SleepSettingResult
+    func setSleepDisabledWithoutPrompt(_ disabled: Bool) -> SleepSettingResult
+}
+
+extension SleepSettingControlling {
+    public func setSleepDisabledWithoutPrompt(_ disabled: Bool) -> SleepSettingResult { .cancelled }
 }
 
 /// Drives the "closed-display mode" toggle. Owns no timer and no persistence:
@@ -271,13 +276,15 @@ public final class ClosedDisplayController {
     }
 
     @discardableResult
-    public func set(_ enabled: Bool) async -> SleepSettingResult {
+    public func set(_ enabled: Bool, allowAuthorizationPrompt: Bool = true) async -> SleepSettingResult {
         guard !isBusy else { return .cancelled }
         isBusy = true
         readGeneration += 1
         defer { isBusy = false }
         let control = self.control
-        let result = await Task.detached { control.setSleepDisabled(enabled) }.value
+        let result = await Task.detached {
+            allowAuthorizationPrompt ? control.setSleepDisabled(enabled) : control.setSleepDisabledWithoutPrompt(enabled)
+        }.value
         switch result {
         case .applied, .cancelled:
             lastError = nil

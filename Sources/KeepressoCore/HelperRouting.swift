@@ -199,6 +199,11 @@ public final class RoutedSleepControl: SleepSettingControlling, @unchecked Senda
         guard helperInstalled() else {
             return fallback.setSleepDisabled(disabled)
         }
+        return setSleepDisabledWithoutPrompt(disabled)
+    }
+
+    public func setSleepDisabledWithoutPrompt(_ disabled: Bool) -> SleepSettingResult {
+        guard helperInstalled() else { return .cancelled }
         return helper.setSleepDisabled(disabled)
             ? .applied
             : .failed(L("The Keepresso helper couldn't change the setting."))

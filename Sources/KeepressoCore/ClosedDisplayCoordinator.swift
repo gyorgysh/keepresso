@@ -27,6 +27,7 @@ public final class ClosedDisplayCoordinator {
         public var helperInstalled: Bool
         /// Whether the automation currently holds the setting itself.
         public var automationHolding: Bool
+        public var automationChangingHold: Bool
         /// Whether the fallback's authorization was already granted this run.
         public var automationAuthorized: Bool
         /// Whether the automation's last engage attempt failed.
@@ -45,12 +46,14 @@ public final class ClosedDisplayCoordinator {
             automationAuthorized: Bool,
             automationFailed: Bool,
             settingIsOn: Bool?,
-            settingIsBusy: Bool
+            settingIsBusy: Bool,
+            automationChangingHold: Bool = false
         ) {
             self.onlyWhileBrewing = onlyWhileBrewing
             self.brewing = brewing
             self.helperInstalled = helperInstalled
             self.automationHolding = automationHolding
+            self.automationChangingHold = automationChangingHold
             self.automationAuthorized = automationAuthorized
             self.automationFailed = automationFailed
             self.settingIsOn = settingIsOn
@@ -62,7 +65,7 @@ public final class ClosedDisplayCoordinator {
     public enum Action: Equatable, Sendable {
         case announceEngagePrompt
         case verifyHelper
-        case runAutoTick(brewing: Bool)
+        case runAutoTick
         case refreshThenEnforce(delay: Int?)
         case clearForeignHold(announce: Bool)
     }
@@ -79,7 +82,7 @@ public final class ClosedDisplayCoordinator {
     private var sawAutomationFailure = false
     private var clearedForeignHold = false
     private var askedToClearForeignHold = false
-    private var refreshPending = false
+    public private(set) var refreshPending = false
     private var refreshGeneration = 0
     private var pollTicks = 0
 
@@ -95,7 +98,18 @@ public final class ClosedDisplayCoordinator {
     /// action, or defers it past another tick, would leave enforcement free to
     /// act on the reading that refresh is about to replace.
     public func tick(_ conditions: Conditions) -> [Action] {
-        guard conditions.onlyWhileBrewing else { return [] }
+        guard conditions.onlyWhileBrewing else {
+            sawBrewing = false
+            if conditions.automationHolding {
+                sawHolding = true
+                return [.runAutoTick]
+            }
+            if sawHolding {
+                sawHolding = false
+                return [.refreshThenEnforce(delay: Self.mirrorDelay)]
+            }
+            return []
+        }
         var actions: [Action] = []
         let brewing = conditions.brewing
         if brewing, !sawBrewing, !conditions.automationAuthorized, !conditions.helperInstalled {
@@ -107,7 +121,7 @@ public final class ClosedDisplayCoordinator {
             actions.append(.verifyHelper)
         }
         sawAutomationFailure = conditions.automationFailed
-        actions.append(.runAutoTick(brewing: brewing))
+        actions.append(.runAutoTick)
         if conditions.automationHolding != sawHolding {
             sawHolding = conditions.automationHolding
             pollTicks = 0
@@ -131,7 +145,7 @@ public final class ClosedDisplayCoordinator {
     /// answering dialogs, which need no notification first and don't spend the
     /// run's one unattended prompt.
     public func enforce(_ conditions: Conditions, allowPrompt: Bool = false) -> Action? {
-        guard !conditions.settingIsBusy, !clearedForeignHold else { return nil }
+        guard !conditions.settingIsBusy, !conditions.automationChangingHold, !clearedForeignHold else { return nil }
         guard !refreshPending else { return nil }
         let needsPassword = !conditions.helperInstalled
         guard ClosedDisplayAuthority.shouldClearForeignHold(
@@ -163,6 +177,11 @@ public final class ClosedDisplayCoordinator {
         refreshPending = false
         if settingIsOn == false { clearedForeignHold = false }
         return true
+    }
+
+    public func cancelForeignHoldClear(allowPrompt: Bool) {
+        clearedForeignHold = false
+        if allowPrompt { askedToClearForeignHold = false }
     }
 
     /// Arm the foreign-hold clear again, for the user toggling the feature.
