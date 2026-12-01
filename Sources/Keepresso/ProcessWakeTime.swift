@@ -1,8 +1,6 @@
 import Darwin
 
 enum ProcessWakeTime {
-    /// Unlike a workspace notification, this changes as soon as the kernel
-    /// wakes. It also covers sleep that occurred entirely between two ticks.
     static func read() -> UInt64? {
         var time: UInt64 = 0
         var size = MemoryLayout<UInt64>.size

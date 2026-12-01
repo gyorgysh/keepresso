@@ -19,14 +19,9 @@ public struct FanDryRunReport: Equatable, Sendable {
     }
 
     public enum Verdict: Equatable, Sendable {
-        /// Every fan followed the forced levels; the boost path works.
         case allGood
-        /// The helper accepted the writes but one or more fans never sped up
-        /// (typically firmware refusing manual control on this machine).
         case fansDidNotRespond
-        /// The helper refused or never answered; nothing was written.
         case helperUnavailable
-        /// No fans to test (fanless machine, or the SMC was unreadable).
         case noFans
     }
 
@@ -88,12 +83,8 @@ public struct FanDryRunReport: Equatable, Sendable {
 public final class FanDryRunController {
     public enum Phase: Equatable, Sendable {
         case idle
-        /// `percent` is the forced level in flight, `nil` while reading the
-        /// baseline.
         case running(percent: Int?)
         case finished(FanDryRunReport)
-        /// Stopped early (user, or a real thermal emergency taking the fans);
-        /// control was handed back.
         case cancelled
     }
 
@@ -166,13 +157,17 @@ public final class FanDryRunController {
             verdict: .allGood
         )
 
+        var holdRefused = false
         for percent in Self.levels {
             phase = .running(percent: percent)
-            guard await callHelper(holding: true, percent: percent) else {
-                await release()
-                report.verdict = .helperUnavailable
-                phase = .finished(report)
-                return
+            if !(await callHelper(holding: true, percent: percent)) {
+                guard await helperAnswers() else {
+                    await release()
+                    report.verdict = .helperUnavailable
+                    phase = .finished(report)
+                    return
+                }
+                holdRefused = true
             }
             await sleeper(Self.settleSeconds)
             if Task.isCancelled {
@@ -198,12 +193,19 @@ public final class FanDryRunController {
                 range: ranges[fan]
             )
         }
-        report.verdict = allResponded ? .allGood : .fansDidNotRespond
+        if allResponded {
+            report.verdict = .allGood
+        } else {
+            report.verdict = holdRefused ? .helperUnavailable : .fansDidNotRespond
+        }
         phase = .finished(report)
     }
 
-    /// One helper call off the main actor (the XPC client blocks on a
-    /// semaphore, same rule as every other caller).
+    private func helperAnswers() async -> Bool {
+        let helper = self.helper
+        return await Task.detached { helper.ping() }.value
+    }
+
     private func callHelper(holding: Bool, percent: Int) async -> Bool {
         let helper = self.helper
         return await Task.detached { helper.setFanHold(holding, percent: percent) }.value

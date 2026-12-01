@@ -13,7 +13,6 @@ public final class SharedPSSnapshot: @unchecked Sendable {
     private let now: () -> Date
     private let run: @Sendable () -> String?
     private let lock = NSLock()
-    // Invalidating from the host must never wait for a running `ps`.
     private let generationLock = NSLock()
     private var generation: UInt64 = 0
     private var cachedGeneration: UInt64 = 0
@@ -70,7 +69,6 @@ public final class SharedPSSnapshot: @unchecked Sendable {
                 rest = trimmed.dropFirst(token.count)
                 return token
             }
-            // pid, ppid, pcpu, tty, then the remainder is the command.
             guard nextToken() != nil, nextToken() != nil,
                   nextToken() != nil, nextToken() != nil else { return nil }
             let command = rest.drop(while: { $0 == " " || $0 == "\t" })

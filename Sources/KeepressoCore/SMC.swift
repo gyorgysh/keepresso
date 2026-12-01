@@ -1,10 +1,6 @@
 import Foundation
 import IOKit
 
-/// Pure encoders/decoders for SMC key names and data types. The System
-/// Management Controller speaks four-character keys and a small set of wire
-/// encodings; nothing here touches hardware, so it's all directly unit-tested.
-///
 /// Encodings seen in the wild:
 /// - `flt `: 4-byte IEEE-754 float, little-endian (Apple Silicon RPM, temps)
 /// - `fpe2`: unsigned 14.2 fixed point, big-endian (Intel fan RPM)
@@ -15,11 +11,6 @@ import IOKit
 public enum SMCCodec {
     /// "F0Ac" → the UInt32 the SMC protocol carries key names in.
     public static func fourCC(_ name: String) -> UInt32 {
-        // SMC keys are exactly four bytes. A non-conforming name can only come
-        // from a fan index >= 10 (no real Mac has that many) or a malformed
-        // discovered key; return an invalid 0 key so the read/write simply
-        // fails, honoring this file's "degrade to nil, never crash" contract
-        // rather than trapping the (root) daemon.
         guard name.utf8.count == 4 else { return 0 }
         return name.utf8.reduce(0) { ($0 << 8) | UInt32($1) }
     }
@@ -67,9 +58,6 @@ public enum SMCCodec {
             let raw = Float(value).bitPattern
             return [0, 8, 16, 24].map { UInt8((raw >> $0) & 0xff) }
         case "fpe2":
-            // Clamp to the 14.2 fixed-point range before scaling, mirroring the
-            // `ui8` clamp below: an out-of-range value (e.g. a bogus fan max)
-            // would otherwise trap the UInt16 conversion in the root daemon.
             let raw = UInt16((min(max(value, 0), 16383.75) * 4).rounded())
             return [UInt8(raw >> 8), UInt8(raw & 0xff)]
         case "ui8 ":
@@ -80,16 +68,17 @@ public enum SMCCodec {
     }
 }
 
-/// A connection to the `AppleSMC` IOKit user client. Reads (temperatures, fan
-/// speeds, key discovery) work unprivileged; writes are enforced root by the
-/// SMC itself, so only the privileged helper ever calls ``write(key:value:)``.
-///
+protocol SMCFanAccess {
+    func keyInfo(_ name: String) -> (size: Int, type: String)?
+    func read(_ name: String) -> Double?
+    func write(_ name: String, value: Double) -> UInt8?
+}
+
 /// The struct layout and selector below are private knowledge (the same 80-byte
 /// `SMCParamStruct` every monitoring tool ships), expressed in plain Swift so
 /// this file builds anywhere Core does; a machine or OS where the service or
 /// layout stops cooperating degrades to `nil` reads, never a crash.
-public final class SMCConnection {
-    // Command bytes for `data8` and the user-client method selector.
+public final class SMCConnection: SMCFanAccess {
     private enum Command: UInt8 {
         case readKey = 5
         case writeKey = 6
@@ -139,8 +128,6 @@ public final class SMCConnection {
     }
 
     private var connection: io_connect_t = IO_OBJECT_NULL
-    /// Key info (size + type) cached per key: it never changes while booted,
-    /// and every read/write needs it first.
     private var keyInfoCache: [UInt32: (size: Int, type: String)] = [:]
     private let lock = NSLock()
 
@@ -158,8 +145,6 @@ public final class SMCConnection {
         if connection != IO_OBJECT_NULL { IOServiceClose(connection) }
     }
 
-    /// One YPC round-trip. Returns nil when the kernel call itself failed;
-    /// SMC-level failures come back in `result`.
     private func call(_ input: ParamStruct) -> ParamStruct? {
         var input = input
         var output = ParamStruct()
@@ -277,14 +262,17 @@ public final class SMCFanInfo: FanInfoReading {
 /// below its reported minimum), so a "boost to 50%" during an emergency can
 /// only add cooling, never remove what the system's own control had chosen.
 public final class SMCFanController: FanControlling, @unchecked Sendable {
-    private let smc: SMCConnection?
+    private let smc: (any SMCFanAccess)?
     private let lock = NSLock()
-    /// Per-fan RPM at the moment the current boost engaged (the clamp floor);
-    /// cleared when auto control is restored.
     private var engageFloor: [Int: Double] = [:]
+    private var modeKeys: [Int: String] = [:]
 
     public init(smc: SMCConnection? = SMCConnection()) {
         self.smc = smc
+    }
+
+    init(access: any SMCFanAccess) {
+        self.smc = access
     }
 
     public func fanCount() -> Int? {
@@ -310,7 +298,11 @@ public final class SMCFanController: FanControlling, @unchecked Sendable {
             let requested = minRPM + Double(percent) / 100 * (maxRPM - minRPM)
             let target = min(max(requested, engageFloor[fan] ?? 0, minRPM), maxRPM)
 
-            switch smc.write("F\(fan)Md", value: 1) {
+            guard let modeKey = modeKey(ofFan: fan) else {
+                allOK = false
+                continue
+            }
+            switch smc.write(modeKey, value: 1) {
             case SMCConnection.ResultCode.success:
                 break
             case SMCConnection.ResultCode.notWritable:
@@ -339,15 +331,31 @@ public final class SMCFanController: FanControlling, @unchecked Sendable {
         smc?.write("Ftst", value: 1) == SMCConnection.ResultCode.success
     }
 
+    private func modeKey(ofFan fan: Int) -> String? {
+        if let known = modeKeys[fan] { return known }
+        for suffix in ["Md", "md"] {
+            let key = "F\(fan)\(suffix)"
+            if smc?.keyInfo(key) != nil {
+                modeKeys[fan] = key
+                return key
+            }
+        }
+        return nil
+    }
+
     public func restoreAuto() -> Bool {
         guard let smc, let count = fanCount(), count > 0 else { return false }
         lock.lock()
         defer { lock.unlock() }
         var ok = true
-        for fan in 0..<count where smc.write("F\(fan)Md", value: 0) != SMCConnection.ResultCode.success {
-            ok = false
+        for fan in 0..<count {
+            guard let modeKey = modeKey(ofFan: fan),
+                  smc.write(modeKey, value: 0) == SMCConnection.ResultCode.success
+            else {
+                ok = false
+                continue
+            }
         }
-        // Clear the test-mode unlock if it was ever set; harmless when not.
         _ = smc.write("Ftst", value: 0)
         engageFloor.removeAll()
         return ok
