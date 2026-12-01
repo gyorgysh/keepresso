@@ -938,3 +938,12 @@
 "Low Power Mode is active." = "Modo Pouca Energia ativo.";
 "Initializing the helper…" = "Iniciando o assistente…";
 "Updating the helper…" = "Atualizando o assistente…";
+"Paused on low battery" = "Pausado por bateria baixa";
+"Heat pause, recovery, and fan boost" = "Pausa por calor, recuperação e reforço das ventoinhas";
+"AWDL paused and resumed for games" = "AWDL pausado e retomado para jogos";
+"Alerts" = "Alertas";
+"Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on." = "Os alertas de pausas por bateria e calor, modo de jogo, hotspot e execuções agendadas aparecem aqui quando você ativa esses recursos.";
+"Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL." = "Desativar um alerta apenas silencia a notificação. O recurso continua funcionando: uma pausa por bateria baixa ou calor ainda interrompe a sessão, e o modo de jogo ainda pausa o AWDL.";
+"Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "Problemas de senha, aprovação e configuração sempre mostram uma notificação, pois explicam algo de que o Keepresso precisa de você.";
+"Notifications are turned off for Keepresso in System Settings." = "As notificações do Keepresso estão desativadas em Ajustes do Sistema.";
+"Banner style, sounds, and Focus are managed in System Settings." = "O estilo das faixas, os sons e o Foco são gerenciados em Ajustes do Sistema.";

@@ -424,8 +424,10 @@ Updates, and Quit.
     settings backup (export/import), and the welcome screen.
   - **Triggers**: turn on rule-based activation, apply a preset, and build your
     rule set.
-  - **Reminder**: a one-time or recurring "still brewing" alert, with a sound,
-    plus end notifications and the ending-soon warning.
+  - **Notifications**: a one-time or recurring "still brewing" reminder, with a
+    sound, end notifications and the ending-soon warning, plus a switch for each
+    alert from the features you use (battery and heat pauses, game mode,
+    hotspot, scheduled runs).
   - **Automation**: end-of-session actions, outbound event hooks, and scheduled
     wake (with optional wake-and-brew).
   - **Disk**: choose a volume to keep spun up and how often to touch it.

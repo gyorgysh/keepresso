@@ -938,3 +938,12 @@
 "Low Power Mode is active." = "Az alacsony töltöttségű mód aktív.";
 "Initializing the helper…" = "A segéd indítása…";
 "Updating the helper…" = "A segéd frissítése…";
+"Paused on low battery" = "Szüneteltetve alacsony töltöttség miatt";
+"Heat pause, recovery, and fan boost" = "Hőpauza, helyreállás és ventilátor-fokozás";
+"AWDL paused and resumed for games" = "AWDL szüneteltetve és folytatva játékok miatt";
+"Alerts" = "Figyelmeztetések";
+"Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on." = "Az akkumulátor- és hőpauzákról, a játékmódról, a hotspotról és az ütemezett futtatásokról szóló figyelmeztetések itt jelennek meg, amint bekapcsolja ezeket a funkciókat.";
+"Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL." = "A figyelmeztetés kikapcsolása csak az értesítést némítja el. A funkció maga tovább működik: az alacsony töltöttség vagy a hő miatti szünet továbbra is leállítja a munkamenetet, a játékmód pedig továbbra is szünetelteti az AWDL-t.";
+"Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "A jelszóval, jóváhagyással és beállítással kapcsolatos problémákról mindig értesítést kap, mert ezek olyasmit magyaráznak el, amire a Keepressónak szüksége van öntől.";
+"Notifications are turned off for Keepresso in System Settings." = "Az értesítések ki vannak kapcsolva a Keepresso számára a Rendszerbeállításokban.";
+"Banner style, sounds, and Focus are managed in System Settings." = "A szalagcím stílusát, a hangokat és a Fókuszt a Rendszerbeállításokban kezelheti.";

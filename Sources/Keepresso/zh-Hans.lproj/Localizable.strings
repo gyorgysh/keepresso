@@ -938,3 +938,12 @@
 "Low Power Mode is active." = "低电量模式已启用。";
 "Initializing the helper…" = "正在初始化辅助程序…";
 "Updating the helper…" = "正在更新辅助程序…";
+"Paused on low battery" = "因电量低已暂停";
+"Heat pause, recovery, and fan boost" = "高温暂停、恢复与风扇增强";
+"AWDL paused and resumed for games" = "为游戏暂停并恢复 AWDL";
+"Alerts" = "提示";
+"Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on." = "开启电池与高温暂停、游戏模式、热点和定时运行这些功能后，相关提示会显示在这里。";
+"Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL." = "关闭提示只会静音其通知，功能本身仍会继续运作：电量低或高温暂停仍会停止会话，游戏模式仍会暂停 AWDL。";
+"Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "密码、批准和设置方面的问题始终会发出通知，因为它们说明了 Keepresso 需要你做的事。";
+"Notifications are turned off for Keepresso in System Settings." = "在“系统设置”中，Keepresso 的通知已关闭。";
+"Banner style, sounds, and Focus are managed in System Settings." = "横幅样式、声音和“专注模式”在“系统设置”中管理。";

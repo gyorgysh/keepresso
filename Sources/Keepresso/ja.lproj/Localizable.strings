@@ -938,3 +938,12 @@
 "Low Power Mode is active." = "低電力モードが有効です。";
 "Initializing the helper…" = "ヘルパーを初期化中…";
 "Updating the helper…" = "ヘルパーを更新中…";
+"Paused on low battery" = "バッテリー低下で一時停止";
+"Heat pause, recovery, and fan boost" = "高温による一時停止、回復、ファン強化";
+"AWDL paused and resumed for games" = "ゲーム用に AWDL を一時停止・再開";
+"Alerts" = "アラート";
+"Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on." = "バッテリーと高温による一時停止、ゲームモード、ホットスポット、スケジュール実行のアラートは、それらの機能をオンにするとここに表示されます。";
+"Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL." = "アラートをオフにすると、その通知だけが止まります。機能自体は動作し続けます。バッテリー低下や高温による一時停止は引き続きセッションを停止し、ゲームモードは引き続き AWDL を一時停止します。";
+"Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "パスワード、承認、設定の問題は常に通知されます。Keepresso があなたに必要としていることを説明するためです。";
+"Notifications are turned off for Keepresso in System Settings." = "Keepresso の通知はシステム設定でオフになっています。";
+"Banner style, sounds, and Focus are managed in System Settings." = "バナーのスタイル、サウンド、集中モードはシステム設定で管理します。";

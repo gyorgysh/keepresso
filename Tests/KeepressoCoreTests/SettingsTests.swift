@@ -449,3 +449,22 @@ func customizationUpgradePreservesAComplete125SettingsBlob(expanded: Bool) throw
         SettingsTransfer.exportData(settings, appVersion: "1.28.0"))
     #expect(imported.options.activityOnlyWhileBrewing == false)
 }
+
+@Test func olderSettingsKeepEveryAlertOn() throws {
+    let decoded = try JSONDecoder().decode(KeepressoSettings.self, from: Data(#"{"notifyOnEnd":true}"#.utf8))
+    #expect(decoded.notifyOnBatteryPause)
+    #expect(decoded.notifyOnThermal)
+    #expect(decoded.notifyOnScheduledWake)
+    #expect(KeepressoSettings().notifyOnBatteryPause)
+}
+
+@Test func silencedAlertsSurviveARoundTrip() throws {
+    var settings = KeepressoSettings()
+    settings.notifyOnBatteryPause = false
+    settings.notifyOnThermal = false
+    settings.notifyOnScheduledWake = false
+    let decoded = try JSONDecoder().decode(KeepressoSettings.self, from: JSONEncoder().encode(settings))
+    #expect(!decoded.notifyOnBatteryPause)
+    #expect(!decoded.notifyOnThermal)
+    #expect(!decoded.notifyOnScheduledWake)
+}

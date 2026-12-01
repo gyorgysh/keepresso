@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import UserNotifications
 import KeepressoCore
 
 struct PreferencesView: View {
@@ -21,7 +22,7 @@ struct PreferencesView: View {
     fileprivate enum Section: String, CaseIterable, Identifiable {
         case general = "General"
         case triggers = "Triggers"
-        case reminder = "Reminder"
+        case notifications = "Notifications"
         case automation = "Automation"
         case disk = "Disk"
         case display = "Display"
@@ -70,7 +71,7 @@ struct PreferencesView: View {
         switch section {
         case .general: GeneralTab(updater: updater, model: model)
         case .triggers: TriggersTab(model: model)
-        case .reminder: ReminderTab(model: model)
+        case .notifications: NotificationsTab(model: model)
         case .automation: AutomationTab(model: model)
         case .disk: DiskTab(model: model)
         case .display: DisplayTab(model: model)
@@ -1087,8 +1088,9 @@ private struct TriggersTab: View {
 }
 
 
-private struct ReminderTab: View {
+private struct NotificationsTab: View {
     @Bindable var model: AppModel
+    @State private var authorization: UNAuthorizationStatus?
 
     private static let options: [(label: String, interval: TimeInterval)] = [
         ("15 minutes", 15 * 60),
@@ -1177,12 +1179,86 @@ private struct ReminderTab: View {
             } footer: {
                 sectionFooter("Notifications fire when a session ends on its own, not when you stop it yourself.")
             }
+            Section {
+                if hasFeatureAlerts {
+                    if model.settings.pauseBelowBatteryPercent != nil {
+                        Toggle("Paused on low battery", isOn: Binding(
+                            get: { model.notifyOnBatteryPause },
+                            set: { model.notifyOnBatteryPause = $0 }
+                        ))
+                    }
+                    if model.thermalSafety != nil {
+                        Toggle("Heat pause, recovery, and fan boost", isOn: Binding(
+                            get: { model.notifyOnThermal },
+                            set: { model.notifyOnThermal = $0 }
+                        ))
+                    }
+                    if model.awdlAutoWithGaming {
+                        Toggle("AWDL paused and resumed for games", isOn: Binding(
+                            get: { model.awdlNotifications },
+                            set: { model.awdlNotifications = $0 }
+                        ))
+                    }
+                    if model.hotspotConfig.enabled {
+                        Toggle("Connected to hotspot", isOn: Binding(
+                            get: { model.notifyOnHotspotConnect },
+                            set: { model.notifyOnHotspotConnect = $0 }
+                        ))
+                    }
+                    if model.automationSyncConfig.enabled {
+                        Toggle("Awake for a scheduled run", isOn: Binding(
+                            get: { model.notifyOnScheduledWake },
+                            set: { model.notifyOnScheduledWake = $0 }
+                        ))
+                    }
+                } else {
+                    Text("Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } header: {
+                sectionHeader("Alerts", info: L("Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL."))
+            } footer: {
+                sectionFooter("Password, approval, and setup problems always notify, since they explain something Keepresso needs from you.")
+            }
+            Section {
+                HStack {
+                    if authorization == .denied {
+                        Label("Notifications are turned off for Keepresso in System Settings.", systemImage: "bell.slash")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Banner style, sounds, and Focus are managed in System Settings.")
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Open Settings") { openNotificationSettings() }
+                }
+                .font(.callout)
+            }
+        }
+        .task { authorization = await model.notificationAuthorizationStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { authorization = await model.notificationAuthorizationStatus() }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .animation(.snappy(duration: 0.25), value: model.reminderEnabled)
         .animation(.snappy(duration: 0.25), value: model.reminderRepeats)
         .animation(.snappy(duration: 0.25), value: model.endingSoonEnabled)
+    }
+
+    private var hasFeatureAlerts: Bool {
+        model.settings.pauseBelowBatteryPercent != nil
+            || model.thermalSafety != nil
+            || model.awdlAutoWithGaming
+            || model.hotspotConfig.enabled
+            || model.automationSyncConfig.enabled
+    }
+
+    private func openNotificationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+        NSWorkspace.shared.open(url)
     }
 }
 

@@ -938,3 +938,12 @@
 "Low Power Mode is active." = "Düşük Güç Modu etkin.";
 "Initializing the helper…" = "Yardımcı başlatılıyor…";
 "Updating the helper…" = "Yardımcı güncelleniyor…";
+"Paused on low battery" = "Düşük pilde duraklatıldı";
+"Heat pause, recovery, and fan boost" = "Isı duraklatması, düzelme ve fan desteği";
+"AWDL paused and resumed for games" = "Oyunlar için AWDL duraklatıldı ve sürdürüldü";
+"Alerts" = "Uyarılar";
+"Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on." = "Pil ve ısı duraklatmaları, oyun modu, hotspot ve zamanlanmış çalıştırmalar için uyarılar, bu özellikleri açtığınızda burada görünür.";
+"Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL." = "Bir uyarıyı kapatmak yalnızca bildirimini susturur. Özelliğin kendisi çalışmaya devam eder: düşük pil veya ısı duraklatması oturumu yine durdurur, oyun modu da AWDL'yi yine duraklatır.";
+"Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "Parola, onay ve kurulum sorunları her zaman bildirim gönderir, çünkü Keepresso'nun sizden neye ihtiyaç duyduğunu açıklarlar.";
+"Notifications are turned off for Keepresso in System Settings." = "Keepresso için bildirimler Sistem Ayarları'nda kapatılmış.";
+"Banner style, sounds, and Focus are managed in System Settings." = "Afiş stili, sesler ve Odak, Sistem Ayarları'nda yönetilir.";

@@ -126,6 +126,8 @@ final class AppModel {
         self.session.reminderRepeats = loaded.reminderRepeats
         self.session.reminderSound = loaded.reminderSound
         self.session.notifyOnEnd = loaded.notifyOnEnd
+        self.session.notifyOnBatteryPause = loaded.notifyOnBatteryPause
+        self.session.notifyOnThermalPause = loaded.notifyOnThermal
         self.session.endingSoonNotice = loaded.endingSoonNoticeSeconds
         self.session.endAction = loaded.endAction
         self.session.pauseBelowBatteryPercent = loaded.pauseBelowBatteryPercent
@@ -628,6 +630,44 @@ final class AppModel {
         }
     }
 
+    var notifyOnBatteryPause: Bool {
+        get { settings.notifyOnBatteryPause }
+        set {
+            settings.notifyOnBatteryPause = newValue
+            session.notifyOnBatteryPause = newValue
+            if newValue { notifier.requestAuthorization() }
+            persist()
+        }
+    }
+
+    var notifyOnThermal: Bool {
+        get { settings.notifyOnThermal }
+        set {
+            settings.notifyOnThermal = newValue
+            session.notifyOnThermalPause = newValue
+            if newValue { notifier.requestAuthorization() }
+            persist()
+        }
+    }
+
+    var notifyOnScheduledWake: Bool {
+        get { settings.notifyOnScheduledWake }
+        set {
+            settings.notifyOnScheduledWake = newValue
+            if newValue { notifier.requestAuthorization() }
+            persist()
+        }
+    }
+
+    var notifyOnHotspotConnect: Bool {
+        get { settings.hotspotFallback.notifyOnConnect }
+        set {
+            var config = hotspotConfig
+            config.notifyOnConnect = newValue
+            hotspotConfig = config
+        }
+    }
+
     var endAction: SessionEndAction {
         get { settings.endAction }
         set {
@@ -777,11 +817,13 @@ final class AppModel {
         lastAutomationHoldAt = now
         if !triggersEnabled, !session.isActive {
             session.start(mode: .timed(duration: config.holdSeconds), cause: .command)
-            notifier.notify(
-                title: L("Awake for a scheduled run"),
-                body: L("Keeping this Mac awake for \u{201C}%@\u{201D} to run.", match.automationName),
-                sound: false
-            )
+            if settings.notifyOnScheduledWake {
+                notifier.notify(
+                    title: L("Awake for a scheduled run"),
+                    body: L("Keeping this Mac awake for \u{201C}%@\u{201D} to run.", match.automationName),
+                    sound: false
+                )
+            }
         }
         refreshAndArmAutomationWakes()
         return true
@@ -1099,13 +1141,13 @@ final class AppModel {
         report: { [weak self] failure in
             switch failure {
             case .rejected:
-                self?.notifier.notify(
+                self?.notifyThermal(
                     title: L("Fans not boosted"),
                     body: L("The administrator helper didn't accept the fan boost. The rest of the thermal safety net still applies."),
                     sound: false
                 )
             case .dropped:
-                self?.notifier.notify(
+                self?.notifyThermal(
                     title: L("Fan boost ended"),
                     body: L("The firmware kept refusing manual fan control, so the fans are back with the system. The rest of the thermal safety net still applies."),
                     sound: false
@@ -1119,6 +1161,11 @@ final class AppModel {
     @ObservationIgnored private var safetyWriteGeneration = 0
     @ObservationIgnored private var safetyWritePending = false
     var fanBoostActivePercent: Int? { thermalFans.percent }
+
+    private func notifyThermal(title: String, body: String, sound: Bool) {
+        guard settings.notifyOnThermal else { return }
+        notifier.notify(title: title, body: body, sound: sound)
+    }
 
     func handleThermalEffects(_ effects: [ThermalEffect]) {
         if !effects.isEmpty {
@@ -1150,7 +1197,7 @@ final class AppModel {
             case .pauseBrewing, .disarm:
                 break // Session reconciliation and the closed-display sync consume the guard state.
             case .resumeBrewing:
-                notifier.notify(
+                notifyThermal(
                     title: L("Temperatures recovered"),
                     body: L("The Mac has cooled down. Keepresso is back to normal control."),
                     sound: false
@@ -1372,6 +1419,8 @@ final class AppModel {
         session.reminderRepeats = newSettings.reminderRepeats
         session.reminderSound = newSettings.reminderSound
         session.notifyOnEnd = newSettings.notifyOnEnd
+        session.notifyOnBatteryPause = newSettings.notifyOnBatteryPause
+        session.notifyOnThermalPause = newSettings.notifyOnThermal
         session.endingSoonNotice = newSettings.endingSoonNoticeSeconds
         session.endAction = newSettings.endAction
         session.pauseBelowBatteryPercent = newSettings.pauseBelowBatteryPercent

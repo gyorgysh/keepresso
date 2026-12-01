@@ -938,3 +938,12 @@
 "Low Power Mode is active." = "Режим низького енергоспоживання активний.";
 "Initializing the helper…" = "Запуск помічника…";
 "Updating the helper…" = "Оновлення помічника…";
+"Paused on low battery" = "Призупинено через низький заряд";
+"Heat pause, recovery, and fan boost" = "Пауза через нагрів, відновлення та посилення вентиляторів";
+"AWDL paused and resumed for games" = "AWDL призупинено та відновлено для ігор";
+"Alerts" = "Оповіщення";
+"Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on." = "Оповіщення про призупинення через заряд або нагрів, ігровий режим, точку доступу та заплановані запуски з’являться тут, щойно ви ввімкнете ці функції.";
+"Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL." = "Вимкнення оповіщення прибирає лише його сповіщення. Сама функція продовжує працювати: призупинення через низький заряд або нагрів так само зупиняє сеанс, а ігровий режим так само призупиняє AWDL.";
+"Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "Проблеми з паролем, схваленням і налаштуванням завжди надсилають сповіщення, бо вони пояснюють, що Keepresso потрібно від вас.";
+"Notifications are turned off for Keepresso in System Settings." = "Сповіщення для Keepresso вимкнено в Системних налаштуваннях.";
+"Banner style, sounds, and Focus are managed in System Settings." = "Стиль банера, звуки та Фокусування налаштовуються в Системних налаштуваннях.";

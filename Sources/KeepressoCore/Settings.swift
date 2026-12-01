@@ -22,6 +22,9 @@ public struct KeepressoSettings: Codable, Equatable, Sendable {
     /// Post a heads-up this many seconds before a timed session stops on its
     /// own, or `nil` (the default) for none.
     public var endingSoonNoticeSeconds: TimeInterval?
+    public var notifyOnBatteryPause: Bool
+    public var notifyOnThermal: Bool
+    public var notifyOnScheduledWake: Bool
     /// The menu's quick "stop in N" shortcut durations, in seconds, sorted
     /// ascending. Always normalized (see ``normalizedQuickStopDurations(_:)``).
     public var quickStopDurations: [TimeInterval]
@@ -135,6 +138,9 @@ public struct KeepressoSettings: Codable, Equatable, Sendable {
         reminderSound: Bool = true,
         notifyOnEnd: Bool = false,
         endingSoonNoticeSeconds: TimeInterval? = nil,
+        notifyOnBatteryPause: Bool = true,
+        notifyOnThermal: Bool = true,
+        notifyOnScheduledWake: Bool = true,
         quickStopDurations: [TimeInterval] = KeepressoSettings.defaultQuickStopDurations,
         endAction: SessionEndAction = .none,
         eventHooks: [EventHook] = [],
@@ -178,6 +184,9 @@ public struct KeepressoSettings: Codable, Equatable, Sendable {
         self.reminderSound = reminderSound
         self.notifyOnEnd = notifyOnEnd
         self.endingSoonNoticeSeconds = Self.normalizedEndingSoonNotice(endingSoonNoticeSeconds)
+        self.notifyOnBatteryPause = notifyOnBatteryPause
+        self.notifyOnThermal = notifyOnThermal
+        self.notifyOnScheduledWake = notifyOnScheduledWake
         self.quickStopDurations = Self.normalizedQuickStopDurations(quickStopDurations)
         self.endAction = endAction
         self.eventHooks = eventHooks
@@ -274,6 +283,9 @@ public struct KeepressoSettings: Codable, Equatable, Sendable {
         notifyOnEnd = try c.decodeIfPresent(Bool.self, forKey: .notifyOnEnd) ?? false
         endingSoonNoticeSeconds = Self.normalizedEndingSoonNotice(
             try c.decodeIfPresent(TimeInterval.self, forKey: .endingSoonNoticeSeconds))
+        notifyOnBatteryPause = try c.decodeIfPresent(Bool.self, forKey: .notifyOnBatteryPause) ?? true
+        notifyOnThermal = try c.decodeIfPresent(Bool.self, forKey: .notifyOnThermal) ?? true
+        notifyOnScheduledWake = try c.decodeIfPresent(Bool.self, forKey: .notifyOnScheduledWake) ?? true
         quickStopDurations = Self.normalizedQuickStopDurations(
             try c.decodeIfPresent([TimeInterval].self, forKey: .quickStopDurations)
                 ?? Self.defaultQuickStopDurations

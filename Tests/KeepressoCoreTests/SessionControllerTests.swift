@@ -1542,6 +1542,42 @@ private final class FakeReminder: ReminderNotifying {
 }
 
 @MainActor
+@Test func silencedSafetyPausesStayQuietEvenWithEndNotificationsOn() {
+    let reminder = FakeReminder()
+    let clock = Clock()
+    let controller = SessionController(assertions: FakeAssertions(), reminder: reminder, now: { clock.now })
+    controller.pauseBelowBatteryPercent = 20
+    controller.pauseWhenHot = true
+    controller.notifyOnEnd = true
+    controller.notifyOnBatteryPause = false
+    controller.notifyOnThermalPause = false
+
+    controller.start()
+    controller.reconcile(battery: .discharging(15))
+    #expect(controller.pausedByBattery)
+    #expect(!controller.isActive)
+
+    controller.reconcile(battery: .onAC)
+    #expect(controller.isActive)
+    controller.reconcile(battery: .onAC, thermal: .hot)
+    #expect(controller.pausedByThermal)
+    #expect(!controller.isActive)
+    #expect(reminder.notices.isEmpty)
+}
+
+@MainActor
+@Test func thermalPauseNotifiesByDefault() {
+    let reminder = FakeReminder()
+    let clock = Clock()
+    let controller = SessionController(assertions: FakeAssertions(), reminder: reminder, now: { clock.now })
+    controller.pauseWhenHot = true
+    controller.start()
+
+    controller.reconcile(thermal: .hot)
+    #expect(reminder.notices.map(\.title) == ["Paused on high temperature"])
+}
+
+@MainActor
 @Test func batteryPauseLatchingWhileIdleStaysQuiet() {
     let reminder = FakeReminder()
     let clock = Clock()

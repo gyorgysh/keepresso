@@ -107,7 +107,6 @@ struct HotspotPreferencesSection: View {
                         Text("No minimum").tag(0)
                         ForEach(Array(Set([10, 20, 30, 50, model.hotspotConfig.minimumBatteryPercent])).filter { $0 > 0 }.sorted(), id: \.self) { value in Text(L("%d%%", value)).tag(value) }
                     }
-                    Toggle("Notify when connected", isOn: setting(\.notifyOnConnect))
                 }
                 Label(status, systemImage: "personalhotspot")
                     .font(.caption).foregroundStyle(.secondary)

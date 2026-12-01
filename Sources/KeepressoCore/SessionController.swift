@@ -77,6 +77,10 @@ public final class SessionController {
     /// drop, low-battery pause), not on a manual stop. Default false.
     public var notifyOnEnd = false
 
+    public var notifyOnBatteryPause = true
+
+    public var notifyOnThermalPause = true
+
     /// Post a heads-up this many seconds before a timed session stops on its
     /// own, or `nil` (the default) for no heads-up. One-shot per session:
     /// ``start(mode:options:cause:)`` and ``stopIn(_:)`` arm it, and a session
@@ -359,7 +363,8 @@ public final class SessionController {
     private func stop(
         reason: String,
         effects: StopEffects = .none,
-        notice: (title: String, body: String)? = nil
+        notice: (title: String, body: String)? = nil,
+        notify: Bool = true
     ) {
         let wasActive = isActive
         let kind: SessionEventKind? = {
@@ -393,9 +398,9 @@ public final class SessionController {
         case .none:
             break
         case .natural:
-            performEndEffects(notice: notice, scheduleAction: true)
+            performEndEffects(notice: notice, notify: notify, scheduleAction: true)
         case .safetyPause:
-            performEndEffects(notice: notice, scheduleAction: false)
+            performEndEffects(notice: notice, notify: notify, scheduleAction: false)
         }
     }
 
@@ -403,6 +408,7 @@ public final class SessionController {
         reason: String,
         effects: StopEffects,
         notice: (title: String, body: String)?,
+        notify: Bool = true,
         resumeReason: String
     ) {
         let manualOwned = triggerGate == nil && !leaseHeld
@@ -412,7 +418,7 @@ public final class SessionController {
             remindersFired: remindersFired,
             reason: resumeReason
         )
-        stop(reason: reason, effects: effects, notice: notice)
+        stop(reason: reason, effects: effects, notice: notice, notify: notify)
         if manualOwned { safetyPausedManual = snapshot }
     }
 
@@ -447,11 +453,12 @@ public final class SessionController {
 
     private func performEndEffects(
         notice: (title: String, body: String)?,
+        notify: Bool,
         scheduleAction: Bool
     ) {
-        if let notice {
+        if notify, let notice {
             reminder?.notify(title: notice.title, body: notice.body, sound: reminderSound)
-        } else if notifyOnEnd {
+        } else if notify, notifyOnEnd {
             reminder?.notify(
                 title: L("Keepresso stopped"),
                 body: L("Your keep-awake session has ended."),
@@ -624,6 +631,7 @@ public final class SessionController {
                             title: L("Paused on low battery"),
                             body: L("Battery is at %d%%. Keepresso is letting the Mac sleep until you plug in to charge.", percent)
                         ),
+                        notify: notifyOnBatteryPause,
                         resumeReason: L("Resumed, battery recovered")
                     )
                 }
@@ -652,6 +660,7 @@ public final class SessionController {
                                 title: L("Paused on high temperature"),
                                 body: L("Keepresso stopped the keep-awake session so the Mac can cool down. It resumes when temperatures recover.")
                             ),
+                            notify: notifyOnThermalPause,
                             resumeReason: L("Resumed, temperature recovered")
                         )
                     }
