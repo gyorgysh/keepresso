@@ -957,3 +957,107 @@ private final class LockedPids: @unchecked Sendable {
     #expect(!trigger.consumeJustWentIdle())
     #expect(!trigger.justWentIdle)
 }
+
+@Test func aRepeatedScanStepsTheAverageOnlyOnce() {
+    let monitor = FakeAgentActivity()
+    let trigger = AgentActivityTrigger(monitor: monitor)
+    for scan in 1...20 {
+        monitor.current = AgentSnapshot(sessions: [session(pid: 1, cpu: 0.1)], scan: UInt64(scan))
+        trigger.tick()
+    }
+    monitor.current = AgentSnapshot(sessions: [session(pid: 1, cpu: 14)], scan: 21)
+    for _ in 0..<3 { trigger.tick() }
+    #expect(!trigger.isSatisfied())
+
+    monitor.current = AgentSnapshot(sessions: [session(pid: 1, cpu: 0.1)], scan: 22)
+    trigger.tick()
+    #expect(!trigger.isSatisfied())
+
+    monitor.current = AgentSnapshot(sessions: [session(pid: 1, cpu: 60)], scan: 23)
+    trigger.tick()
+    #expect(trigger.isSatisfied())
+}
+
+@Test func scriptedSnapshotsWithoutAScanStillStepEveryTick() {
+    let monitor = FakeAgentActivity([session(pid: 1, cpu: 0.1)])
+    let trigger = AgentActivityTrigger(monitor: monitor)
+    for _ in 0..<20 { trigger.tick() }
+    monitor.current = AgentSnapshot(sessions: [session(pid: 1, cpu: 14)])
+    for _ in 0..<3 { trigger.tick() }
+    #expect(trigger.isSatisfied())
+}
+
+private final class Box<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
+}
+
+@Test func aHookIdleSessionIgnoresCPUSpikesUntilItsTranscriptMoves() async throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("agent-idle-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    AgentHooks.write(AgentHooks.HookRecord(
+        sessionId: "s-1", state: .idle, cwd: "/tmp/proj", agentPid: 100, agent: "claude",
+        updatedAt: start.addingTimeInterval(-86_400)), in: dir)
+    let clock = Box(start)
+    let cpu = Box(0.1)
+    let transcript = Box<Date?>(nil)
+    let monitor = PSAgentActivityMonitor(
+        ttl: 3,
+        now: { clock.value },
+        fetch: { "  100     1  \(cpu.value) ttys003  claude" },
+        evidence: { _, _, _ in transcript.value },
+        hookRecords: { now in
+            AgentHooks.readHookRecords(
+                now: now, in: dir, isAlive: { _ in true },
+                keepsIdleWhileAlive: { $0 == "claude" })
+        },
+        classifyOrigin: { _ in .terminal }
+    )
+    let trigger = AgentActivityTrigger(monitor: monitor)
+    func scan(_ percent: Double) async throws {
+        cpu.value = percent
+        clock.value = clock.value.addingTimeInterval(3)
+        _ = monitor.current
+        try await Task.sleep(for: .milliseconds(60))
+        trigger.tick()
+    }
+    for percent in [0.1, 0.1, 14, 0.1, 9, 14, 0.1, 30, 30, 30] {
+        try await scan(percent)
+        #expect(!trigger.isSatisfied())
+    }
+    transcript.value = clock.value
+    try await scan(0.1)
+    #expect(trigger.isSatisfied())
+}
+
+@Test func oneModerateReadingDoesNotStartWorkWhenTheCacheIsReadEverySecond() async throws {
+    let clock = Box(Date(timeIntervalSince1970: 1_000_000))
+    let cpu = Box(0.1)
+    let monitor = PSAgentActivityMonitor(
+        ttl: 3,
+        now: { clock.value },
+        fetch: { "  100     1  \(cpu.value) ttys003  claude" },
+        evidence: { _, _, _ in nil },
+        hookRecords: { _ in [] },
+        classifyOrigin: { _ in .terminal }
+    )
+    let trigger = AgentActivityTrigger(monitor: monitor)
+    var everWorking = false
+    for second in 0..<60 {
+        cpu.value = (30..<33).contains(second) ? 7.5 : 0.1
+        _ = monitor.current
+        try await Task.sleep(for: .milliseconds(15))
+        trigger.tick()
+        everWorking = everWorking || trigger.isSatisfied()
+        clock.value = clock.value.addingTimeInterval(1)
+    }
+    #expect(!everWorking)
+}

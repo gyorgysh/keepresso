@@ -79,9 +79,11 @@ public struct AgentSession: Equatable, Hashable, Sendable {
 /// The set of agent sessions detected in one scan.
 public struct AgentSnapshot: Equatable, Sendable {
     public var sessions: [AgentSession]
+    public var scan: UInt64
 
-    public init(sessions: [AgentSession] = []) {
+    public init(sessions: [AgentSession] = [], scan: UInt64 = 0) {
         self.sessions = sessions
+        self.scan = scan
     }
 
     public static let empty = AgentSnapshot()
@@ -167,6 +169,7 @@ public final class PSAgentActivityMonitor: AgentActivityMonitoring, @unchecked S
     private var cached: AgentSnapshot = .empty
     private var lastFetch: Date?
     private var isRefreshing = false
+    private var scans: UInt64 = 0
     /// When false, a refresh only parses `ps` into sessions and skips
     /// transcript walks, hook-record reads, cwd lookups, and origin
     /// classification. The trigger factory turns this off when no agent rule
@@ -189,7 +192,8 @@ public final class PSAgentActivityMonitor: AgentActivityMonitoring, @unchecked S
                     return false
                 }
                 return written >= now.addingTimeInterval(-evidenceWindow(for: "codex"))
-            }
+            },
+            keepsIdleWhileAlive: { agent in agent.map(transcriptAgents.contains) ?? false }
         )
     }
 
@@ -235,7 +239,8 @@ public final class PSAgentActivityMonitor: AgentActivityMonitoring, @unchecked S
                     sessions = self.decorateWithEvidence(sessions)
                 }
                 self.withLock {
-                    self.cached = AgentSnapshot(sessions: sessions)
+                    self.scans &+= 1
+                    self.cached = AgentSnapshot(sessions: sessions, scan: self.scans)
                     self.lastFetch = self.now()
                     self.isRefreshing = false
                 }
@@ -397,6 +402,11 @@ public final class PSAgentActivityMonitor: AgentActivityMonitoring, @unchecked S
     /// the "real work" signal: claude, grok, and codex all stream session
     /// files continuously while working. `pid` is ignored except for Grok,
     /// which joins by conversation.
+    static let transcriptAgents: Set<String> = [
+        "claude", "grok", "codex", "qwen", "kimi", "antigravity", "agy", "bionic",
+        "opencode", "opencode2", "kilo", "hermes", "dsh", "muse", "devin",
+    ]
+
     @Sendable public static func transcriptActivity(
         agent: String,
         cwd: String?,
@@ -1155,6 +1165,7 @@ public final class AgentActivityTrigger: Trigger {
     public let countWaitingAsWorking: Bool
     private var smoothing: [Int32: State] = [:]
     private var wasWorking = false
+    private var lastScan: UInt64 = 0
 
     /// The sessions seen by the last ``tick()`` with their verdicts, a pure
     /// read for the menu's per-session rows.
@@ -1189,7 +1200,13 @@ public final class AgentActivityTrigger: Trigger {
     /// for vanished pids is pruned, so a later session reusing a pid starts
     /// fresh.
     public func tick() {
-        let sessions = monitor.current.sessions
+        let snapshot = monitor.current
+        if snapshot.scan != 0, snapshot.scan == lastScan {
+            justWentIdle = false
+            return
+        }
+        lastScan = snapshot.scan
+        let sessions = snapshot.sessions
         var next: [Int32: State] = [:]
         next.reserveCapacity(sessions.count)
         sessionStates = sessions.map { session in

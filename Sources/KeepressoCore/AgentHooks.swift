@@ -632,6 +632,8 @@ public enum AgentHooks {
     /// still keeps the row after that.
     public static let sharedHostWorkingStaleAfter: TimeInterval = 600
 
+    public static let approvalStaleAfter: TimeInterval = 1800
+
     /// All usable records in the hooks folder. Hook state is edge-triggered,
     /// so a stale `working` or `waiting-approval` record with a live
     /// `agentPid` stays authoritative: a long CLI model turn emits no events
@@ -652,7 +654,8 @@ public enum AgentHooks {
         isAlive: (Int32) -> Bool = defaultIsAgentAlive,
         isHostAlive: (Int32) -> Bool = defaultIsAlive,
         isSharedHostAgent: (Int32) -> Bool = defaultIsCodexAppServer,
-        hasFreshSharedHostEvidence: (String) -> Bool = { _ in false }
+        hasFreshSharedHostEvidence: (String) -> Bool = { _ in false },
+        keepsIdleWhileAlive: (String?) -> Bool = { _ in false }
     ) -> [HookRecord] {
         let manager = FileManager.default
         guard let names = try? manager.contentsOfDirectory(atPath: directory.path) else { return [] }
@@ -671,7 +674,8 @@ public enum AgentHooks {
             }
             let age = now.timeIntervalSince(record.updatedAt)
             let workingTrust = record.state == .working
-                || (record.state == .waiting && record.detail == "waiting-approval")
+                || (record.state == .waiting && record.detail == "waiting-approval"
+                    && age < approvalStaleAfter)
             if age < staleAfter {
                 if liveness ?? true {
                     records.append(usable)
@@ -680,6 +684,15 @@ public enum AgentHooks {
                       record.agentPid != nil,
                       liveness == true,
                       workingTrust {
+                records.append(usable)
+            } else if !shared,
+                      record.agentPid != nil,
+                      liveness == true,
+                      keepsIdleWhileAlive(record.agent) {
+                usable.state = .idle
+                usable.detail = nil
+                usable.cwd = nil
+                usable.ownerPid = nil
                 records.append(usable)
             } else if shared, liveness == true, workingTrust,
                       age < sharedHostWorkingStaleAfter

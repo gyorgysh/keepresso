@@ -291,6 +291,50 @@ private func tempHooksDir() -> URL {
     #expect(remaining == ["fresh.json", "stale-approval.json", "stale-idle.json", "stale-live.json"])
 }
 
+@Test func anUnansweredApprovalStopsCountingAfterItsLimit() {
+    let dir = tempHooksDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let now = Date()
+    AgentHooks.write(AgentHooks.HookRecord(
+        sessionId: "recent", state: .waiting, detail: "waiting-approval", agentPid: 11,
+        updatedAt: now.addingTimeInterval(-(AgentHooks.approvalStaleAfter - 60))), in: dir)
+    AgentHooks.write(AgentHooks.HookRecord(
+        sessionId: "abandoned", state: .waiting, detail: "waiting-approval", agentPid: 22,
+        updatedAt: now.addingTimeInterval(-(AgentHooks.approvalStaleAfter + 60))), in: dir)
+
+    let records = AgentHooks.readHookRecords(now: now, in: dir, isAlive: { _ in true })
+    #expect(records.map(\.sessionId) == ["recent"])
+    #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("abandoned.json").path))
+}
+
+@Test func staleIdleRecordsStayIdleForAgentsWithTranscripts() {
+    let dir = tempHooksDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let now = Date()
+    let old = now.addingTimeInterval(-86_400)
+    AgentHooks.write(AgentHooks.HookRecord(
+        sessionId: "claude-idle", state: .idle, agentPid: 11, agent: "claude", updatedAt: old), in: dir)
+    AgentHooks.write(AgentHooks.HookRecord(
+        sessionId: "claude-question", state: .waiting, detail: "waiting-approval", agentPid: 12,
+        agent: "claude", updatedAt: old), in: dir)
+    AgentHooks.write(AgentHooks.HookRecord(
+        sessionId: "other-idle", state: .idle, agentPid: 13, agent: "cursor-agent", updatedAt: old), in: dir)
+    AgentHooks.write(AgentHooks.HookRecord(
+        sessionId: "claude-gone", state: .idle, agentPid: 14, agent: "claude", updatedAt: old), in: dir)
+
+    let records = AgentHooks.readHookRecords(
+        now: now, in: dir, isAlive: { $0 != 14 },
+        keepsIdleWhileAlive: { PSAgentActivityMonitor.transcriptAgents.contains($0 ?? "") })
+    let byId = Dictionary(uniqueKeysWithValues: records.map { ($0.sessionId, $0) })
+    #expect(byId.keys.sorted() == ["claude-idle", "claude-question"])
+    #expect(byId["claude-idle"]?.state == .idle)
+    #expect(byId["claude-question"]?.state == .idle)
+    #expect(byId["claude-question"]?.detail == nil)
+    #expect(byId["claude-idle"]?.cwd == nil)
+    #expect(byId["claude-idle"]?.ownerPid == nil)
+    #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("claude-gone.json").path))
+}
+
 @Test func longQuietTurnStaysWorkingWhileTheAgentLives() {
     let dir = tempHooksDir()
     defer { try? FileManager.default.removeItem(at: dir) }
