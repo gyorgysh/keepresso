@@ -613,41 +613,21 @@ public enum AgentHooks {
     }
 
 
-    /// A record older than this is no longer trusted as live state: the
-    /// session silently falls back to transcript + CPU evidence. Age only
-    /// governs records whose silence means nothing (`idle`, a plain
-    /// `waiting` nudge), hook-only IDE records (ownerPid, no agentPid), and
-    /// records whose agent can't be liveness-checked; `working` and
-    /// `waiting-approval` records with a live `agentPid` never expire by age
-    /// (see ``readHookRecords(now:in:isAlive:)``). Shared-host Codex Desktop
-    /// working records use ``sharedHostWorkingStaleAfter`` instead of
-    /// forever-while-alive, because the app-server outlives every chat.
+    /// Age at which a record needs additional evidence to stay authoritative.
     public static let staleAfter: TimeInterval = 120
 
-    /// How long a Codex Desktop (shared-host) `working` / `waiting-approval`
-    /// record stays trusted after its last hook event. 120s is too short for
-    /// a quiet model turn; the app-server's lifetime is too long (a missed
-    /// Stop would hold the Mac awake until ChatGPT.app quits). Ten minutes
-    /// bounds the miss. A rollout file inside the Codex evidence window
-    /// still keeps the row after that.
+    /// A quiet Codex Desktop chat can share its host with many other chats.
+    /// Beyond this window a working record needs fresh evidence from that chat.
     public static let sharedHostWorkingStaleAfter: TimeInterval = 600
 
+    /// Maximum age at which an unanswered approval alone counts as work.
     public static let approvalStaleAfter: TimeInterval = 1800
 
-    /// All usable records in the hooks folder. Hook state is edge-triggered,
-    /// so a stale `working` or `waiting-approval` record with a live
-    /// `agentPid` stays authoritative: a long CLI model turn emits no events
-    /// for minutes (zero CPU, no transcript writes) and an approval prompt
-    /// emits none however long it sits. Hook-only IDE records (ownerPid,
-    /// no agentPid) do not get that forever-while-alive trust: one long-lived
-    /// editor Helper can own many conversation files, and a missed Stop would
-    /// otherwise hold the Mac awake forever. Past ``staleAfter`` those are
-    /// dropped and deleted, except Codex Desktop shared-host working records,
-    /// which stay until ``sharedHostWorkingStaleAfter``. Stale `idle`/`waiting`
-    /// records with a live agentPid are skipped but kept, letting the
-    /// transcript + CPU fallbacks decide. Stale records whose agent or host
-    /// is gone, including a pid reused by some non-agent process, are deleted
-    /// during the scan (SessionEnd never fired, e.g. a killed terminal).
+    /// A live CLI can spend a whole model turn between hook events. Its working
+    /// record remains authoritative while the process lives. For agents with
+    /// transcripts, a stale idle or waiting verdict suppresses background CPU
+    /// activity until a newer hook or transcript write shows work again.
+    /// A stale record whose agent or host has exited is removed during the scan.
     public static func readHookRecords(
         now: Date,
         in directory: URL = directoryURL(),
