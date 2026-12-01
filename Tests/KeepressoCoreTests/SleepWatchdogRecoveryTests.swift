@@ -44,8 +44,9 @@ private final class SleepLoopProbe {
             try script.write(to: shim, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: shim.path)
         }
-        app.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        app.arguments = ["30"]
+        app.executableURL = URL(fileURLWithPath: "/bin/cat")
+        app.standardInput = Pipe()
+        app.standardOutput = FileHandle.nullDevice
         try app.run()
     }
 
@@ -119,15 +120,12 @@ private final class SleepLoopProbe {
     defer { old.cleanUp() }
     try old.start()
     #expect(await old.waitForLevel("1"))
-    let newer = Process()
-    newer.executableURL = URL(fileURLWithPath: "/bin/sleep")
-    newer.arguments = ["30"]
-    try newer.run()
-    defer { newer.terminate(); newer.waitUntilExit() }
-    #expect(OsascriptSleepWatchdog(flagURL: old.flag, ownerPID: newer.processIdentifier).createFlag())
+    let newer = try SleepLoopProbe(sharing: old)
+    defer { newer.cleanUp(removeDirectory: false) }
+    #expect(OsascriptSleepWatchdog(flagURL: old.flag, ownerPID: newer.app.processIdentifier).createFlag())
     old.stopApp()
     #expect(old.level == "0")
-    #expect(try String(contentsOf: old.flag) == String(newer.processIdentifier))
+    #expect(try String(contentsOf: old.flag) == String(newer.app.processIdentifier))
 }
 
 @Test func sleepWatchdogRepairsWhenPMSetOmitsTheSetting() async throws {
@@ -182,6 +180,17 @@ private final class SleepLoopProbe {
     try Data().write(to: probe.failNext)
     try FileManager.default.removeItem(at: probe.flag)
     #expect(await probe.waitForLevel("0"))
+    #expect(probe.attempts == ["1", "0", "0"])
+}
+
+@Test func sleepWatchdogRetriesATransientRestoreFailureOnAppExit() async throws {
+    let probe = try SleepLoopProbe()
+    defer { probe.cleanUp() }
+    try probe.start()
+    try #require(await probe.waitForLevel("1"))
+    try Data().write(to: probe.failNext)
+    probe.stopApp()
+    #expect(probe.level == "0")
     #expect(probe.attempts == ["1", "0", "0"])
 }
 

@@ -94,7 +94,12 @@ public final class OsascriptSleepWatchdog: SleepWatchdogLaunching {
             sleep 2
           done
           if owns_flag; then /bin/rm -f "$flag"; fi
-          if [ -n "$held" ]; then /usr/bin/pmset -a disablesleep 0; fi ) </dev/null >/dev/null 2>&1 &
+          if [ -n "$held" ]; then
+            for attempt in 1 2 3; do
+              /usr/bin/pmset -a disablesleep 0 && break
+              [ "$attempt" = 3 ] || sleep 2
+            done
+          fi ) </dev/null >/dev/null 2>&1 &
         """
     }
 
