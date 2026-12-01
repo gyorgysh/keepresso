@@ -537,6 +537,13 @@ public final class HelperEngine: @unchecked Sendable {
         }
     }
 
+    public func sleepTick() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !sleepHolders.isEmpty, sleepDisabledReader() == false else { return }
+        runner.run("/usr/bin/pmset", ["-a", "disablesleep", "1"])
+    }
+
     /// Re-force the fans while any hold is live: thermalmonitord re-takes fan
     /// control on newer machines, so the target is re-written every tick, the
     /// AWDL loop's re-assert carried over to fans. Repeated failures surrender

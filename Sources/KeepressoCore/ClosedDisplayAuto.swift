@@ -71,13 +71,31 @@ public final class OsascriptSleepWatchdog: SleepWatchdogLaunching {
 
     static func watchdogCommand(flagPath: String, appPID: Int32) -> String {
         let flag = OsascriptAWDLWatchdog.shellSingleQuoted(flagPath)
-        return "( SET=; while kill -0 \(appPID) 2>/dev/null; do "
-            + "if [ -f \(flag) ]; then "
-            + "if [ -z \"$SET\" ]; then /usr/bin/pmset -a disablesleep 1; SET=1; fi; "
-            + "elif [ -n \"$SET\" ]; then /usr/bin/pmset -a disablesleep 0; SET=; fi; "
-            + "sleep 2; done; "
-            + OsascriptAWDLWatchdog.removeOwnedFlagClause(flag: flag, appPID: appPID)
-            + "if [ -n \"$SET\" ]; then /usr/bin/pmset -a disablesleep 0; fi ) </dev/null >/dev/null 2>&1 &"
+        let owner = String(appPID)
+        return """
+        ( flag=\(flag)
+          owns_flag() {
+            [ -f "$flag" ] && [ ! -L "$flag" ] &&
+              [ "$(/usr/bin/head -c \(owner.utf8.count + 1) "$flag" 2>/dev/null)" = '\(owner)' ]
+          }
+          sleep_allowed() {
+            settings=$(/usr/bin/pmset -g) || return 1
+            printf '%s\\n' "$settings" | /usr/bin/awk '$1 == "SleepDisabled" && $2 == 1 { on = 1 } END { exit on }'
+          }
+          held=
+          while kill -0 \(appPID) 2>/dev/null; do
+            if owns_flag; then
+              if [ -z "$held" ] || sleep_allowed; then
+                /usr/bin/pmset -a disablesleep 1 && held=1
+              fi
+            elif [ ! -e "$flag" ] && [ -n "$held" ]; then
+              /usr/bin/pmset -a disablesleep 0 && held=
+            fi
+            sleep 2
+          done
+          if owns_flag; then /bin/rm -f "$flag"; fi
+          if [ -n "$held" ]; then /usr/bin/pmset -a disablesleep 0; fi ) </dev/null >/dev/null 2>&1 &
+        """
     }
 
     private func runForResult(_ path: String, _ arguments: [String]) -> (status: Int32, stderr: String)? {

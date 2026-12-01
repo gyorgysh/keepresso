@@ -209,6 +209,7 @@ let holdTimer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "hold
 holdTimer.schedule(deadline: .now() + 3, repeating: 3)
 holdTimer.setEventHandler {
     engine.awdlTick()
+    engine.sleepTick()
     engine.fanTick()
 }
 holdTimer.resume()
