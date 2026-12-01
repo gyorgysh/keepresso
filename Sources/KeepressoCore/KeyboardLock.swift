@@ -392,7 +392,7 @@ public final class KeyboardLockController {
     public func lock(duration: TimeInterval? = nil) async -> KeyboardLockResult {
         if isLocked { return isGlobal ? .applied : .overlayOnly }
         isBusy = true
-        let result = await Task.detached { [locker] in locker.lock() }.value
+        let result = await runBlockingOperation { [locker] in locker.lock() }
         isBusy = false
         switch result {
         case .cancelled:
@@ -431,7 +431,7 @@ public final class KeyboardLockController {
             unlockQueued = false
             restoreInFlight = true
             isBusy = true
-            await Task.detached { [locker] in locker.unlock() }.value
+            await runBlockingOperation { [locker] in locker.unlock() }
             restoreInFlight = false
             isBusy = false
             isLocked = locker.isLocked
@@ -454,7 +454,7 @@ public final class KeyboardLockController {
         self.unlockAt = nil
         guard !restoreInFlight else { return }
         restoreInFlight = true
-        await Task.detached { [locker] in locker.restoreIfNeeded() }.value
+        await runBlockingOperation { [locker] in locker.restoreIfNeeded() }
         restoreInFlight = false
         isLocked = locker.isLocked
         if !isLocked {

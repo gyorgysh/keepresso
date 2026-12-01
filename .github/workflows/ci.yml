@@ -36,6 +36,7 @@ jobs:
         with:
           xcode-version: latest-stable
       - name: Build & test KeepressoCore
+        timeout-minutes: 15
         # The anonymous-XPC rendezvous tests run in their own step below:
         # under the thousand-test herd on 3-core runners their background
         # hop and reply dispatch starve, while in isolation they pass in

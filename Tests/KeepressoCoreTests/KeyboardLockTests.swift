@@ -62,7 +62,9 @@ private final class FakeLocker: KeyboardLocking, @unchecked Sendable {
     func restoreIfNeeded() {
         restoreCalls += 1
         restoreSignal.continuation.yield()
-        if hangRestore { restoreSemaphore.wait() }
+        if hangRestore, restoreSemaphore.wait(timeout: .now() + 10) == .timedOut {
+            Issue.record("timed out waiting for the queued unlock")
+        }
         if locked, restoreUnlocks { unlock() }
     }
 

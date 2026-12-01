@@ -347,7 +347,7 @@ public final class ClosedDisplayAutoController {
 
     private func engage(whileWanted stillWanted: @MainActor () -> Bool) async -> SleepSettingResult? {
         let launcher = self.launcher
-        let flagCreated = await runWatchdogOperation { launcher.createFlag() }
+        let flagCreated = await runBlockingOperation { launcher.createFlag() }
         guard flagCreated else {
             let message = launcher.engageFailureMessage
             lastError = message
@@ -363,7 +363,7 @@ public final class ClosedDisplayAutoController {
             return .applied
         }
         let pid = self.appPID
-        let result = await runWatchdogOperation { launcher.startHelper(appPID: pid) }
+        let result = await runBlockingOperation { launcher.startHelper(appPID: pid) }
         switch result {
         case .applied:
             lastError = nil
@@ -383,15 +383,7 @@ public final class ClosedDisplayAutoController {
         isReleasing = true
         defer { isReleasing = false }
         let launcher = self.launcher
-        await runWatchdogOperation { launcher.removeFlag() }
+        await runBlockingOperation { launcher.removeFlag() }
         isHolding = launcher.isFlagPresent()
-    }
-}
-
-private func runWatchdogOperation<Result: Sendable>(_ operation: @escaping @Sendable () -> Result) async -> Result {
-    await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .utility).async {
-            continuation.resume(returning: operation())
-        }
     }
 }
