@@ -61,13 +61,19 @@ public final class ClosedDisplayCoordinator {
         }
     }
 
+    public enum ClearAuthorization: Equatable, Sendable {
+        case helperOnly
+        case interactive
+        case announcedPrompt
+    }
+
     /// A side effect for the host to run, in the order returned.
     public enum Action: Equatable, Sendable {
         case announceEngagePrompt
         case verifyHelper
         case runAutoTick
         case refreshThenEnforce(delay: Int?)
-        case clearForeignHold(announce: Bool)
+        case clearForeignHold(ClearAuthorization)
     }
 
     /// Seconds to wait before mirroring an engage or release into the setting's
@@ -155,9 +161,11 @@ public final class ClosedDisplayCoordinator {
             settingIsOn: conditions.settingIsOn == true,
             canApply: !needsPassword || allowPrompt || !askedToClearForeignHold
         ) else { return nil }
-        if needsPassword { askedToClearForeignHold = true }
         clearedForeignHold = true
-        return .clearForeignHold(announce: needsPassword && !allowPrompt)
+        if !needsPassword { return .clearForeignHold(.helperOnly) }
+        if allowPrompt { return .clearForeignHold(.interactive) }
+        askedToClearForeignHold = true
+        return .clearForeignHold(.announcedPrompt)
     }
 
     /// Claim the next re-read, latching enforcement out until it lands.
@@ -179,9 +187,9 @@ public final class ClosedDisplayCoordinator {
         return true
     }
 
-    public func cancelForeignHoldClear(allowPrompt: Bool) {
+    public func cancelForeignHoldClear(_ authorization: ClearAuthorization) {
         clearedForeignHold = false
-        if allowPrompt { askedToClearForeignHold = false }
+        if authorization == .announcedPrompt { askedToClearForeignHold = false }
     }
 
     /// Arm the foreign-hold clear again, for the user toggling the feature.

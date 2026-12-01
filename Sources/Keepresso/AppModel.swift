@@ -2724,14 +2724,14 @@ final class AppModel {
             }
         case .refreshThenEnforce(let delay):
             refreshThenEnforceClosedDisplay(after: delay.map { .seconds($0) })
-        case .clearForeignHold(let announce):
-            runAfterPossibleAuthPrompt(needsPrompt: announce) {
-                await self.clearForeignClosedDisplayHold(allowPrompt: announce)
+        case .clearForeignHold(let authorization):
+            runAfterPossibleAuthPrompt(needsPrompt: authorization != .helperOnly && !helperInstalled) {
+                await self.clearForeignClosedDisplayHold(authorization)
             }
         }
     }
 
-    private func clearForeignClosedDisplayHold(allowPrompt: Bool) async {
+    private func clearForeignClosedDisplayHold(_ authorization: ClosedDisplayCoordinator.ClearAuthorization) async {
         let conditions = closedDisplayConditions
         guard !conditions.settingIsBusy, !conditions.automationChangingHold,
               ClosedDisplayAuthority.shouldClearForeignHold(
@@ -2741,15 +2741,15 @@ final class AppModel {
                 settingIsOn: conditions.settingIsOn == true,
                 canApply: true
               ) else {
-            closedDisplayCoordinator.cancelForeignHoldClear(allowPrompt: allowPrompt)
+            closedDisplayCoordinator.cancelForeignHoldClear(authorization)
             return
         }
         let needsPrompt = !helperInstalled
-        if needsPrompt {
-            guard allowPrompt else {
-                closedDisplayCoordinator.rearmForeignHoldClear()
-                return
-            }
+        if needsPrompt && authorization == .helperOnly {
+            closedDisplayCoordinator.rearmForeignHoldClear()
+            return
+        }
+        if needsPrompt && authorization == .announcedPrompt {
             notifier.notify(
                 title: L("Keepresso needs your password"),
                 body: machineHasBattery
@@ -2760,7 +2760,7 @@ final class AppModel {
         }
         let result = await closedDisplay.set(false, allowAuthorizationPrompt: needsPrompt)
         if !needsPrompt, result != .applied {
-            closedDisplayCoordinator.cancelForeignHoldClear(allowPrompt: allowPrompt)
+            closedDisplayCoordinator.cancelForeignHoldClear(authorization)
         }
         if helperInstalled, case .failed = result { verifyHelper() }
     }

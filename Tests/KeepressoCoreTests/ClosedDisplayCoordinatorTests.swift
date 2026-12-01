@@ -97,7 +97,7 @@ private func conditions(
     #expect(!held.contains(.refreshThenEnforce(delay: ClosedDisplayCoordinator.mirrorDelay)))
     let released = coordinator.tick(conditions(automationHolding: false, settingIsOn: true))
     #expect(released.contains(.refreshThenEnforce(delay: ClosedDisplayCoordinator.mirrorDelay)))
-    #expect(!released.contains(.clearForeignHold(announce: false)))
+    #expect(!released.contains(.clearForeignHold(.helperOnly)))
 }
 
 @MainActor
@@ -134,32 +134,32 @@ private func conditions(
 @Test func anIdleForeignHoldIsClearedOnce() {
     let coordinator = ClosedDisplayCoordinator()
     let foreign = conditions(settingIsOn: true)
-    #expect(coordinator.tick(foreign).contains(.clearForeignHold(announce: false)))
-    #expect(!coordinator.tick(foreign).contains(.clearForeignHold(announce: false)))
+    #expect(coordinator.tick(foreign).contains(.clearForeignHold(.helperOnly)))
+    #expect(!coordinator.tick(foreign).contains(.clearForeignHold(.helperOnly)))
 }
 
 @MainActor
 @Test func aForeignHoldIsLeftAloneDuringASession() {
     let coordinator = ClosedDisplayCoordinator()
     let brewingWithHold = conditions(brewing: true, settingIsOn: true)
-    #expect(!coordinator.tick(brewingWithHold).contains(.clearForeignHold(announce: false)))
+    #expect(!coordinator.tick(brewingWithHold).contains(.clearForeignHold(.helperOnly)))
 }
 
 @MainActor
 @Test func aSessionRearmsTheForeignHoldClear() {
     let coordinator = ClosedDisplayCoordinator()
-    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(announce: false)))
+    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(.helperOnly)))
     _ = coordinator.tick(conditions(brewing: true, settingIsOn: true))
-    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(announce: false)))
+    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(.helperOnly)))
 }
 
 @MainActor
 @Test func withoutTheHelperTheClearIsAnnouncedAndOfferedOncePerRun() {
     let coordinator = ClosedDisplayCoordinator()
     let foreign = conditions(helperInstalled: false, settingIsOn: true)
-    #expect(coordinator.tick(foreign).contains(.clearForeignHold(announce: true)))
+    #expect(coordinator.tick(foreign).contains(.clearForeignHold(.announcedPrompt)))
     _ = coordinator.tick(conditions(brewing: true, helperInstalled: false, settingIsOn: true))
-    #expect(!coordinator.tick(foreign).contains(.clearForeignHold(announce: true)))
+    #expect(!coordinator.tick(foreign).contains(.clearForeignHold(.announcedPrompt)))
 }
 
 @MainActor
@@ -169,7 +169,17 @@ private func conditions(
         conditions(helperInstalled: false, settingIsOn: true),
         allowPrompt: true
     )
-    #expect(action == .clearForeignHold(announce: false))
+    #expect(action == .clearForeignHold(.interactive))
+}
+
+@MainActor
+@Test func anInteractiveClearPreservesTheUnattendedPromptForALaterForeignHold() {
+    let coordinator = ClosedDisplayCoordinator()
+    let foreign = conditions(helperInstalled: false, settingIsOn: true)
+    #expect(coordinator.enforce(foreign, allowPrompt: true) != nil)
+    let refresh = coordinator.beginRefresh()
+    #expect(coordinator.endRefresh(refresh, settingIsOn: false))
+    #expect(coordinator.enforce(foreign) == .clearForeignHold(.announcedPrompt))
 }
 
 @MainActor
@@ -180,9 +190,9 @@ private func conditions(
     #expect(coordinator.enforce(foreign) == nil)
     let ticked = coordinator.tick(foreign)
     #expect(ticked.contains(.runAutoTick))
-    #expect(!ticked.contains(.clearForeignHold(announce: false)))
+    #expect(!ticked.contains(.clearForeignHold(.helperOnly)))
     #expect(coordinator.endRefresh(token, settingIsOn: true))
-    #expect(coordinator.enforce(foreign) == .clearForeignHold(announce: false))
+    #expect(coordinator.enforce(foreign) == .clearForeignHold(.helperOnly))
 }
 
 @MainActor
@@ -201,22 +211,22 @@ private func conditions(
     #expect(!coordinator.endRefresh(old, settingIsOn: false))
     #expect(coordinator.enforce(conditions(settingIsOn: true)) == nil)
     #expect(coordinator.endRefresh(new, settingIsOn: true))
-    #expect(coordinator.enforce(conditions(settingIsOn: true)) == .clearForeignHold(announce: false))
+    #expect(coordinator.enforce(conditions(settingIsOn: true)) == .clearForeignHold(.helperOnly))
 }
 
 @MainActor
 @Test func aConfirmedOffSettingArmsTheClearAgain() {
     let coordinator = ClosedDisplayCoordinator()
-    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(announce: false)))
+    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(.helperOnly)))
     let token = coordinator.beginRefresh()
     #expect(coordinator.endRefresh(token, settingIsOn: false))
-    #expect(coordinator.enforce(conditions(settingIsOn: true)) == .clearForeignHold(announce: false))
+    #expect(coordinator.enforce(conditions(settingIsOn: true)) == .clearForeignHold(.helperOnly))
 }
 
 @MainActor
 @Test func anUnreadableSettingLeavesTheLatchAlone() {
     let coordinator = ClosedDisplayCoordinator()
-    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(announce: false)))
+    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(.helperOnly)))
     let token = coordinator.beginRefresh()
     #expect(coordinator.endRefresh(token, settingIsOn: nil))
     #expect(coordinator.enforce(conditions(settingIsOn: true)) == nil)
@@ -225,9 +235,9 @@ private func conditions(
 @MainActor
 @Test func turningTheFeatureOnArmsTheClear() {
     let coordinator = ClosedDisplayCoordinator()
-    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(announce: false)))
+    #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(.helperOnly)))
     coordinator.rearmForeignHoldClear()
-    #expect(coordinator.enforce(conditions(settingIsOn: true)) == .clearForeignHold(announce: false))
+    #expect(coordinator.enforce(conditions(settingIsOn: true)) == .clearForeignHold(.helperOnly))
 }
 
 @MainActor
