@@ -132,3 +132,31 @@ private final class TestClock: @unchecked Sendable {
         set { lock.lock(); stored = newValue; lock.unlock() }
     }
 }
+
+@MainActor
+@Test func sleepInvalidationLeavesAnAppRulesGraceAlone() {
+    var now = Date(timeIntervalSinceReferenceDate: 0)
+    let workspace = GateFakeWorkspace(WorkspaceSnapshot(
+        runningBundleIDs: ["com.test"], frontmostBundleID: "com.test"
+    ))
+    let factory = TriggerFactory(
+        displays: GateFakeDisplays(DisplaySnapshot(externalDisplayCount: 0, totalDisplayCount: 1)),
+        workspace: workspace,
+        now: { now }
+    )
+    let gate = TriggerGateController(factory: factory, now: { now })
+    gate.rebuild(
+        rules: [.app(AppRule(bundleID: "com.test", match: .frontmost, grace: 60))],
+        combine: .any, enabled: true
+    )
+    gate.engine?.tick()
+    workspace.current = WorkspaceSnapshot(runningBundleIDs: [], frontmostBundleID: nil)
+    now = now.addingTimeInterval(20)
+    gate.engine?.tick()
+    #expect(gate.ruleStates()?.first?.inGrace == true)
+
+    gate.invalidateProcessObservations()
+    gate.engine?.tick()
+    #expect(gate.ruleStates()?.first?.inGrace == true)
+    #expect(gate.engine?.isSatisfied() == true)
+}

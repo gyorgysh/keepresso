@@ -113,10 +113,10 @@ public final class TriggerGateController {
         cachedAt = nil
         for trigger in engine?.triggers ?? [] {
             let grace = trigger as? GracePeriodTrigger
+            let inner = grace?.wrappedTrigger ?? trigger
+            guard inner is AgentActivityTrigger || inner is ProcessTrigger else { continue }
             grace?.resetGrace()
-            if let agent = (grace?.wrappedTrigger ?? trigger) as? AgentActivityTrigger {
-                agent.discardObservations()
-            }
+            (inner as? AgentActivityTrigger)?.discardObservations()
         }
     }
 
