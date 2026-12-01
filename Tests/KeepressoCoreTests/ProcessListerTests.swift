@@ -79,13 +79,13 @@ private func eventually(_ condition: @escaping () -> Bool) async -> Bool {
         let output = stub.fetch()
         if output == "before-sleep" {
             started.signal()
-            _ = finish.wait(timeout: .now() + .seconds(2))
+            _ = finish.wait(timeout: .now() + .seconds(30))
         }
         return output
     })
     _ = lister.current
     defer { finish.signal() }
-    let didStart = await Task.detached { started.wait(timeout: .now() + .seconds(2)) == .success }.value
+    let didStart = await waitOffPool(started)
     try #require(didStart)
     lister.invalidate()
     #expect(!lister.prepareFreshSnapshotIfNeeded())
@@ -171,4 +171,12 @@ private func eventually(_ condition: @escaping () -> Bool) async -> Bool {
     _ = lister.current
     #expect(await eventually { lister.current == ["recovered"] })
     #expect(stub.callCount == 2)
+}
+
+private func waitOffPool(_ semaphore: DispatchSemaphore) async -> Bool {
+    await withCheckedContinuation { continuation in
+        Thread {
+            continuation.resume(returning: semaphore.wait(timeout: .now() + .seconds(30)) == .success)
+        }.start()
+    }
 }

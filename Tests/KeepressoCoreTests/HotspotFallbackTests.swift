@@ -87,7 +87,7 @@ private struct TestHotspotCredentials: HotspotCredentialStoring {
     let controller = HotspotFallbackController(network: network, credentials: TestHotspotCredentials(stored: "test-password"))
     var config = configured(); config.delaySeconds = 0; controller.config = config
     controller.tick(conditions: active)
-    let started = await Task.detached { network.waitUntilStarted() }.value
+    let started = await waitOffPool { network.waitUntilStarted() }
     #expect(started)
     var idle = active; idle.sessionActive = false
     controller.tick(conditions: idle)
@@ -149,4 +149,10 @@ private struct UnavailableScanNetwork: HotspotNetworking {
     await controller.scan()
     #expect(controller.status == .waiting)
     #expect(controller.scanError != nil)
+}
+
+private func waitOffPool(_ wait: @escaping @Sendable () -> Bool) async -> Bool {
+    await withCheckedContinuation { continuation in
+        Thread { continuation.resume(returning: wait()) }.start()
+    }
 }

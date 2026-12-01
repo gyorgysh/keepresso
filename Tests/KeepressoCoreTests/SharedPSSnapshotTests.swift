@@ -67,18 +67,32 @@ private final class SnapshotClock: @unchecked Sendable {
     let snapshot = SharedPSSnapshot(now: { clock.now }, run: {
         guard clock.now == previous else { return "new" }
         started.signal()
-        _ = finish.wait(timeout: .now() + .seconds(2))
+        _ = finish.wait(timeout: .now() + .seconds(30))
         return "old"
     })
-    let pending = Task.detached { snapshot.fetchRaw() }
-    defer { finish.signal() }
-    let didStart = await Task.detached { started.wait(timeout: .now() + .seconds(2)) == .success }.value
-    try #require(didStart)
+    let readFinished = DispatchSemaphore(value: 0)
+    let result = Locked<String?>(nil)
+    Thread {
+        result.value = snapshot.fetchRaw()
+        readFinished.signal()
+    }.start()
+    try #require(started.wait(timeout: .now() + .seconds(30)) == .success)
     clock.advance(600)
     snapshot.invalidate()
     finish.signal()
-    #expect(await pending.value == nil)
+    try #require(readFinished.wait(timeout: .now() + .seconds(30)) == .success)
+    #expect(result.value == nil)
     #expect(snapshot.fetchRaw() == "new")
+}
+
+private final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); stored = newValue; lock.unlock() }
+    }
 }
 
 @Test func sharedPSSnapshotDerivesCommandListing() {

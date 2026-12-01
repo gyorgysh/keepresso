@@ -704,17 +704,17 @@ private let bionicHostCommand =
         fetches.increment()
         guard fetches.value == 1 else { return "101 1 0.1 after-sleep claude" }
         oldScanStarted.signal()
-        _ = finishOldScan.wait(timeout: .now() + .seconds(2))
+        _ = finishOldScan.wait(timeout: .now() + .seconds(30))
         return "100 1 40.0 before-sleep claude"
     })
     monitor.evidenceEnabled = false
     _ = monitor.current
     defer { finishOldScan.signal() }
-    let didStart = await Task.detached { oldScanStarted.wait(timeout: .now() + .seconds(2)) == .success }.value
+    let didStart = await waitOffPool(oldScanStarted)
     try #require(didStart)
     monitor.invalidate()
     finishOldScan.signal()
-    let deadline = ContinuousClock.now + .seconds(2)
+    let deadline = ContinuousClock.now + .seconds(30)
     while ContinuousClock.now < deadline {
         if let first = monitor.current.sessions.first {
             #expect(first.tty == "after-sleep")
@@ -735,7 +735,7 @@ private let bionicHostCommand =
         fetches.increment()
         guard fetches.value == 1 else { return "101 1 0.1 after-sleep claude" }
         oldScanStarted.signal()
-        _ = finishOldScan.wait(timeout: .now() + .seconds(2))
+        _ = finishOldScan.wait(timeout: .now() + .seconds(30))
         return "100 1 40.0 before-sleep claude"
     })
     let monitor = PSAgentActivityMonitor(fetch: shared.fetchRaw)
@@ -745,13 +745,13 @@ private let bionicHostCommand =
     controller.triggerGate = TriggerEngine(combine: .any, triggers: [agent])
     controller.reconcile()
     defer { finishOldScan.signal() }
-    let didStart = await Task.detached { oldScanStarted.wait(timeout: .now() + .seconds(2)) == .success }.value
+    let didStart = await waitOffPool(oldScanStarted)
     try #require(didStart)
     shared.invalidate()
     monitor.invalidate()
     finishOldScan.signal()
 
-    let deadline = ContinuousClock.now + .seconds(2)
+    let deadline = ContinuousClock.now + .seconds(30)
     while ContinuousClock.now < deadline {
         controller.reconcile()
         #expect(!controller.isActive)
@@ -1134,4 +1134,12 @@ private final class Box<Value>: @unchecked Sendable {
         clock.value = clock.value.addingTimeInterval(1)
     }
     #expect(!everWorking)
+}
+
+private func waitOffPool(_ semaphore: DispatchSemaphore) async -> Bool {
+    await withCheckedContinuation { continuation in
+        Thread {
+            continuation.resume(returning: semaphore.wait(timeout: .now() + .seconds(30)) == .success)
+        }.start()
+    }
 }
