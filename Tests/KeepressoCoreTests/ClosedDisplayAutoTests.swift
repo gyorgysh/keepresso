@@ -481,7 +481,6 @@ private final class FakeSleepWatchdogLauncher: SleepWatchdogLaunching, @unchecke
     #expect(Q.coverage(brewing: false, overrideLive: false) == .none)
 }
 
-// Suspend the fake backend while another main-actor tick updates demand.
 private struct PendingWatchdogCall {
     let started: AsyncStream<Void>
     let notification: AsyncStream<Void>.Continuation

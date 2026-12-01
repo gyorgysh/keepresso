@@ -192,13 +192,6 @@ public enum QuitSleepCheck {
 /// Drives closed-display mode's "only while brewing" automation: the global
 /// `disablesleep` setting follows the keep-awake session, on when it starts
 /// and off when it ends, instead of staying on until manually turned off.
-///
-/// Owns no timer: the host's ticker calls ``autoTick(brewing:)`` once a
-/// second with the session's live state. All flips go through the root helper
-/// (see ``SleepWatchdogLaunching``), never through the per-flip admin prompt
-/// of ``SleepSettingControlling``, so after the one authorization the
-/// automation is prompt-free. `@MainActor` like the other controllers; the
-/// blocking admin prompt and file touches run on detached tasks.
 @MainActor
 @Observable
 public final class ClosedDisplayAutoController {
@@ -296,8 +289,6 @@ public final class ClosedDisplayAutoController {
         await autoTick(brewing: { brewing })
     }
 
-    /// The app supplies a live reading so an outstanding helper call can
-    /// observe a session ending before the next tick runs.
     public func autoTick(brewing: @MainActor () -> Bool) async {
         wantsBrewingHold = onlyWhileBrewing && brewing()
         guard wantsBrewingHold else {
@@ -306,7 +297,6 @@ public final class ClosedDisplayAutoController {
             return
         }
         if isHolding, !isChangingHold, !launcher.isFlagPresent() {
-            // A vanished flag means the watchdog already released the hold.
             isHolding = false
         }
         guard !isHolding, !isChangingHold, holdOff == .none else { return }
@@ -319,7 +309,6 @@ public final class ClosedDisplayAutoController {
         }
         let result = await engage(whileWanted: stillWanted)
         guard stillWanted() else {
-            // The helper may have applied the hold while brewing was stopping.
             if case .applied = result { await release() }
             return
         }
@@ -338,10 +327,9 @@ public final class ClosedDisplayAutoController {
         await release()
     }
 
-    // No result means demand ended before authorization began.
     private func engage(whileWanted stillWanted: @MainActor () -> Bool) async -> SleepSettingResult? {
         let launcher = self.launcher
-        let flagCreated = await Task.detached { launcher.createFlag() }.value
+        let flagCreated = await runWatchdogOperation { launcher.createFlag() }
         guard flagCreated else {
             let message = launcher.engageFailureMessage
             lastError = message
@@ -357,7 +345,7 @@ public final class ClosedDisplayAutoController {
             return .applied
         }
         let pid = self.appPID
-        let result = await Task.detached { launcher.startHelper(appPID: pid) }.value
+        let result = await runWatchdogOperation { launcher.startHelper(appPID: pid) }
         switch result {
         case .applied:
             lastError = nil
@@ -377,7 +365,15 @@ public final class ClosedDisplayAutoController {
         isReleasing = true
         defer { isReleasing = false }
         let launcher = self.launcher
-        await Task.detached { launcher.removeFlag() }.value
+        await runWatchdogOperation { launcher.removeFlag() }
         isHolding = launcher.isFlagPresent()
+    }
+}
+
+private func runWatchdogOperation<Result: Sendable>(_ operation: @escaping @Sendable () -> Result) async -> Result {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .utility).async {
+            continuation.resume(returning: operation())
+        }
     }
 }
