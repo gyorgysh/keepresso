@@ -390,14 +390,21 @@ public final class XPCHelperClient: PrivilegedHelperCalling, @unchecked Sendable
             lock.lock()
             wantsFanHold = percent
             lock.unlock()
-            let ok = call { proxy, done in proxy.setFanHold(true, percent: percent, reply: done) }
-            if !ok {
+            // A refused first write still registers the target for the daemon's next fan tick.
+            let applied = LockedBox(false)
+            let replied = call { proxy, done in
+                proxy.setFanHold(true, percent: percent) { ok in
+                    applied.value = ok
+                    done(true)
+                }
+            }
+            if !replied {
                 lock.lock()
                 wantsFanHold = nil
                 bumpGeneration(.fan)
                 lock.unlock()
             }
-            return ok
+            return replied && applied.value
         }
         let ok = call { proxy, done in proxy.setFanHold(false, percent: percent, reply: done) }
         if ok {

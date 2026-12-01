@@ -158,9 +158,12 @@ public final class FanDryRunController {
         )
 
         var holdRefused = false
+        var holdAccepted = false
         for percent in Self.levels {
             phase = .running(percent: percent)
-            if !(await callHelper(holding: true, percent: percent)) {
+            if await callHelper(holding: true, percent: percent) {
+                holdAccepted = true
+            } else {
                 guard await helperAnswers() else {
                     await release()
                     report.verdict = .helperUnavailable
@@ -190,7 +193,7 @@ public final class FanDryRunController {
             FanDryRunReport.fanResponded(
                 baseline: baseline[fan],
                 final: fan < final.count ? final[fan] : nil,
-                range: ranges[fan]
+                range: holdAccepted ? ranges[fan] : nil
             )
         }
         if allResponded {

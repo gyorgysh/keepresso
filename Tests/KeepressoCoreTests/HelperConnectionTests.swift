@@ -28,6 +28,10 @@ private final class OverlappingHelper: NSObject, @unchecked Sendable {
         slowCallStarted.signal()
     }
 
+    @objc func setFanHold(_ holding: Bool, percent: Int, reply: @escaping @Sendable (Bool) -> Void) {
+        reply(!holding)
+    }
+
     @objc func setSleepHold(_ holding: Bool, reply: @escaping @Sendable (Bool) -> Void) {
         reply(true)
     }
@@ -56,6 +60,8 @@ private final class OverlappingHelper: NSObject, @unchecked Sendable {
 private final class AnonymousHelperListener: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
     let helper: OverlappingHelper
     init(version: Int = HelperService.protocolVersion) { helper = OverlappingHelper(version: version) }
+    private var accepted = 0
+    var connectionCount: Int { lock.withLock { accepted } }
     var activeConnections: Int { lock.lock(); defer { lock.unlock() }; return connections.count }
     func waitForNoConnections() -> Bool {
         for _ in 0..<200 { if activeConnections == 0 { return true }; Thread.sleep(forTimeInterval: 0.01) }
@@ -80,6 +86,7 @@ private final class AnonymousHelperListener: NSObject, NSXPCListenerDelegate, @u
             self.disconnected.signal()
         }
         lock.lock()
+        accepted += 1
         connections.append(connection)
         lock.unlock()
         connection.resume()
@@ -169,6 +176,24 @@ private func blockingValue<Value: Sendable>(_ work: @escaping @Sendable () -> Va
     #expect(await blockingValue { client.setSleepHold(true) })
     #expect(await blockingValue { client.setSleepHold(false) })
     #expect(await blockingValue { delegate.waitForDisconnect() })
+}
+
+@Test func refusedFanWriteKeepsItsConnectionForTheFirmwareRetry() async {
+    let delegate = AnonymousHelperListener()
+    let listener = NSXPCListener.anonymous()
+    listener.delegate = delegate
+    listener.resume()
+    defer { listener.invalidate(); delegate.stop() }
+    let endpoint = listener.endpoint
+    let client = XPCHelperClient(timeout: testCallTimeout, connectionFactory: {
+        NSXPCConnection(listenerEndpoint: endpoint)
+    })
+
+    #expect(await blockingValue { !client.setFanHold(true, percent: 50) })
+    #expect(await blockingValue { client.ping() })
+    #expect(delegate.connectionCount == 1)
+    #expect(await blockingValue { client.setFanHold(false, percent: 0) })
+    #expect(await blockingValue { delegate.waitForNoConnections() })
 }
 
 @Test func lowPowerHoldKeepsItsConnectionUntilReleased() async {

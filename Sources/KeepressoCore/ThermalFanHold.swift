@@ -40,6 +40,15 @@ public final class ThermalFanHold {
             }
             let ok = await Task.detached { helper.setFanHold(requested != nil, percent: requested ?? 0) }.value
             guard request == generation else { return }
+            if !ok, requested != nil {
+                // Slow firmware refuses the first write. The helper keeps retrying and reports a drop.
+                let answers = await Task.detached { helper.ping() }.value
+                guard request == generation else { return }
+                if answers {
+                    write = nil
+                    return
+                }
+            }
             write = nil
             releasePending = !ok
             if !ok, requested != nil {

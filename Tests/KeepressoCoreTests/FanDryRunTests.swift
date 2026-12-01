@@ -10,6 +10,7 @@ private final class FakeFanHelper: PrivilegedHelperCalling, @unchecked Sendable 
     var refusalsBeforeAccepting = 0
     var releaseSucceeds = true
     var answersPing = true
+    var dropped = false
 
     func ping() -> Bool { answersPing }
     func pingVersion() -> Int? { HelperService.protocolVersion }
@@ -30,7 +31,7 @@ private final class FakeFanHelper: PrivilegedHelperCalling, @unchecked Sendable 
         return ok
     }
 
-    func fanHoldDropped() -> Bool? { false }
+    func fanHoldDropped() -> Bool? { lock.withLock { dropped } }
     func sleepNow() -> Bool { true }
     func applyWakeSchedule(oneShot: String?, repeatDays: String?, repeatTime: String?) -> Bool { true }
     func flushDNS() -> Bool { true }
@@ -194,6 +195,21 @@ private func makeController(
 }
 
 @MainActor
+@Test func alreadyFastFansDoNotProveThatARefusedBoostWorked() async {
+    let fans = FakeFans()
+    fans.idleRPM = 5900
+    let (controller, helper) = makeController(fans: fans)
+    helper.inner.accepts = false
+    controller.start()
+    await controller.activeRun?.value
+    guard case .finished(let report) = controller.phase else {
+        Issue.record("expected a finished fan test")
+        return
+    }
+    #expect(report.verdict == .helperUnavailable)
+}
+
+@MainActor
 @Test func fanlessMachineFinishesImmediately() async {
     let fans = FakeFans()
     fans.count = 0
@@ -286,4 +302,55 @@ private actor AsyncGate {
     await hold.write?.value
     #expect(helper.recorded == ["hold(80)", "release", "release"])
     #expect(!hold.occupiesFans)
+}
+
+@MainActor
+private func settle(_ hold: ThermalFanHold, ticks: Int) async {
+    for _ in 0..<ticks {
+        hold.tick(helperInstalled: true)
+        await hold.write?.value
+        for _ in 0..<20 { await Task.yield() }
+    }
+}
+
+@MainActor
+@Test func thermalBoostSurvivesASlowFirmwareUnlock() async {
+    let helper = FakeFanHelper()
+    helper.refusalsBeforeAccepting = 1
+    var failures: [ThermalFanHold.Failure] = []
+    let hold = ThermalFanHold(helper: helper, prepareBoost: {}, report: { failures.append($0) })
+    hold.set(80)
+    await hold.write?.value
+    await settle(hold, ticks: 6)
+    #expect(failures.isEmpty)
+    #expect(hold.percent == 80)
+    #expect(!helper.recorded.contains("release"))
+}
+
+@MainActor
+@Test func thermalBoostTheFirmwareNeverAcceptsEndsAsDropped() async {
+    let helper = FakeFanHelper()
+    helper.accepts = false
+    var failures: [ThermalFanHold.Failure] = []
+    let hold = ThermalFanHold(helper: helper, prepareBoost: {}, report: { failures.append($0) })
+    hold.set(80)
+    await hold.write?.value
+    helper.dropped = true
+    await settle(hold, ticks: 3)
+    #expect(failures == [.dropped])
+    #expect(hold.percent == nil)
+    #expect(helper.recorded.last == "release")
+}
+
+@MainActor
+@Test func thermalBoostReportsRejectionWhenTheHelperIsGone() async {
+    let helper = FakeFanHelper()
+    helper.accepts = false
+    helper.answersPing = false
+    var failures: [ThermalFanHold.Failure] = []
+    let hold = ThermalFanHold(helper: helper, prepareBoost: {}, report: { failures.append($0) })
+    hold.set(80)
+    await hold.write?.value
+    #expect(failures == [.rejected])
+    #expect(hold.percent == nil)
 }
