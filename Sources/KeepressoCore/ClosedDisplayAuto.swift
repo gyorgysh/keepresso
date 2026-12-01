@@ -192,13 +192,6 @@ public enum QuitSleepCheck {
 /// Drives closed-display mode's "only while brewing" automation: the global
 /// `disablesleep` setting follows the keep-awake session, on when it starts
 /// and off when it ends, instead of staying on until manually turned off.
-///
-/// Owns no timer: the host's ticker calls ``autoTick(brewing:)`` once a
-/// second with the session's live state. All flips go through the root helper
-/// (see ``SleepWatchdogLaunching``), never through the per-flip admin prompt
-/// of ``SleepSettingControlling``, so after the one authorization the
-/// automation is prompt-free. `@MainActor` like the other controllers; the
-/// blocking admin prompt and file touches run on detached tasks.
 @MainActor
 @Observable
 public final class ClosedDisplayAutoController {
@@ -216,7 +209,13 @@ public final class ClosedDisplayAutoController {
 
     /// When on, `disablesleep` follows the session. The host persists this
     /// and mirrors it in.
-    public var onlyWhileBrewing = false
+    public var onlyWhileBrewing = false {
+        didSet {
+            if oldValue && !onlyWhileBrewing { stopGeneration &+= 1 }
+        }
+    }
+
+    public var isChangingHold: Bool { isBusy || isReleasing }
 
     private enum HoldOff {
         case none
@@ -224,6 +223,9 @@ public final class ClosedDisplayAutoController {
         case user
     }
     private var holdOff: HoldOff = .none
+    private var wantsBrewingHold = false
+    private var stopGeneration = 0
+    private var isReleasing = false
 
     private var helperStarted = false
 
@@ -247,22 +249,29 @@ public final class ClosedDisplayAutoController {
     /// process has already exited via its pid check, so a surviving flag is
     /// stale by definition.
     public func cleanupAtLaunch() async {
-        let launcher = self.launcher
-        await Task.detached { launcher.removeFlag() }.value
+        guard !isChangingHold else { return }
+        await release()
     }
 
     @discardableResult
     public func prime() async -> SleepSettingResult {
-        guard !helperStarted, !isBusy else { return .applied }
-        let result = await engage()
-        if case .applied = result { await release() }
-        return result
+        guard onlyWhileBrewing else { return .cancelled }
+        guard !helperStarted, !isChangingHold, !isHolding else { return .applied }
+        isBusy = true
+        defer { isBusy = false }
+        let generation = stopGeneration
+        let result = await engage { self.onlyWhileBrewing && self.stopGeneration == generation }
+        if result == .applied { await release() }
+        return result ?? .cancelled
     }
 
     /// Stop holding if we are, restoring normal sleep. For when the feature is
     /// switched off mid-session.
     public func stopIfHolding() async {
-        if isHolding { await release() }
+        stopGeneration &+= 1
+        wantsBrewingHold = false
+        holdOff = .none
+        await releaseIfNeeded()
     }
 
     /// Let the next tick try engaging again. For after an external fix (the
@@ -277,37 +286,58 @@ public final class ClosedDisplayAutoController {
     /// on the first engage of an app run; a cancel holds off until the session
     /// ends) and releases when it stops.
     public func autoTick(brewing: Bool) async {
-        guard onlyWhileBrewing else { return }
-        if brewing {
-            if isHolding, !isBusy, !launcher.isFlagPresent() { isHolding = false }
-            guard !isHolding, !isBusy, holdOff == .none else { return }
-            switch await engage() {
-            case .applied:
-                break
-            case .cancelled:
-                holdOff = .user
-            case .failed:
-                holdOff = .failure
-            }
-        } else {
+        await autoTick(brewing: { brewing })
+    }
+
+    public func autoTick(brewing: @MainActor () -> Bool) async {
+        wantsBrewingHold = onlyWhileBrewing && brewing()
+        guard wantsBrewingHold else {
             holdOff = .none
-            if isHolding {
-                await release()
-            }
+            await releaseIfNeeded()
+            return
+        }
+        if isHolding, !isChangingHold, !launcher.isFlagPresent() {
+            isHolding = false
+        }
+        guard !isHolding, !isChangingHold, holdOff == .none else { return }
+
+        isBusy = true
+        defer { isBusy = false }
+        let generation = stopGeneration
+        func stillWanted() -> Bool {
+            onlyWhileBrewing && generation == stopGeneration && wantsBrewingHold && brewing()
+        }
+        let result = await engage(whileWanted: stillWanted)
+        guard stillWanted() else {
+            if case .applied = result { await release() }
+            return
+        }
+        switch result {
+        case .applied, nil:
+            break
+        case .cancelled:
+            holdOff = .user
+        case .failed:
+            holdOff = .failure
         }
     }
 
-    @discardableResult
-    private func engage() async -> SleepSettingResult {
-        guard !isBusy else { return .cancelled }
-        isBusy = true
-        defer { isBusy = false }
+    private func releaseIfNeeded() async {
+        guard isHolding, !isChangingHold else { return }
+        await release()
+    }
+
+    private func engage(whileWanted stillWanted: @MainActor () -> Bool) async -> SleepSettingResult? {
         let launcher = self.launcher
-        let flagCreated = await Task.detached { launcher.createFlag() }.value
+        let flagCreated = await runWatchdogOperation { launcher.createFlag() }
         guard flagCreated else {
             let message = launcher.engageFailureMessage
             lastError = message
             return .failed(message)
+        }
+        guard stillWanted() else {
+            await release()
+            return nil
         }
         if helperStarted {
             lastError = nil
@@ -315,7 +345,7 @@ public final class ClosedDisplayAutoController {
             return .applied
         }
         let pid = self.appPID
-        let result = await Task.detached { launcher.startHelper(appPID: pid) }.value
+        let result = await runWatchdogOperation { launcher.startHelper(appPID: pid) }
         switch result {
         case .applied:
             lastError = nil
@@ -323,19 +353,27 @@ public final class ClosedDisplayAutoController {
             helperStarted = true
         case .cancelled:
             lastError = nil
-            await Task.detached { launcher.removeFlag() }.value
-            isHolding = launcher.isFlagPresent()
+            await release()
         case .failed(let message):
             lastError = message
-            await Task.detached { launcher.removeFlag() }.value
-            isHolding = launcher.isFlagPresent()
+            await release()
         }
         return result
     }
 
     private func release() async {
+        isReleasing = true
+        defer { isReleasing = false }
         let launcher = self.launcher
-        await Task.detached { launcher.removeFlag() }.value
+        await runWatchdogOperation { launcher.removeFlag() }
         isHolding = launcher.isFlagPresent()
+    }
+}
+
+private func runWatchdogOperation<Result: Sendable>(_ operation: @escaping @Sendable () -> Result) async -> Result {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .utility).async {
+            continuation.resume(returning: operation())
+        }
     }
 }

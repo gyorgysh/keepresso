@@ -1373,8 +1373,12 @@ final class AppModel {
         session.closedLidDisplayPolicy = newSettings.closedLidDisplayPolicy
         controllerPoker.enabled = newSettings.controllerPokeWhileGaming
         gamePriority.autoWithGaming = newSettings.gamePriorityBoost
-        if !newSettings.closedDisplayOnlyWhileBrewing {
-            Task { await closedDisplayAuto.stopIfHolding() }
+        if !newSettings.closedDisplayOnlyWhileBrewing, closedDisplayAuto.isHolding || closedDisplayAuto.isChangingHold {
+            Task {
+                guard !settings.closedDisplayOnlyWhileBrewing else { return }
+                await closedDisplayAuto.stopIfHolding()
+                refreshThenEnforceClosedDisplay(after: .seconds(ClosedDisplayCoordinator.mirrorDelay))
+            }
         }
         triggersPaused = false
         applyTriggerGate()
@@ -2585,9 +2589,9 @@ final class AppModel {
                 refreshThenEnforceClosedDisplay()
             } else {
                 Task {
+                    guard !settings.closedDisplayOnlyWhileBrewing else { return }
                     await closedDisplayAuto.stopIfHolding()
-                    try? await Task.sleep(for: .seconds(3))
-                    await closedDisplay.refresh(force: true)
+                    refreshThenEnforceClosedDisplay(after: .seconds(ClosedDisplayCoordinator.mirrorDelay))
                 }
             }
         }
@@ -2621,7 +2625,8 @@ final class AppModel {
             automationAuthorized: closedDisplayAuto.isAuthorized,
             automationFailed: closedDisplayAuto.lastError != nil,
             settingIsOn: closedDisplay.isEnabled,
-            settingIsBusy: closedDisplay.isBusy
+            settingIsBusy: closedDisplay.isBusy,
+            automationChangingHold: closedDisplayAuto.isChangingHold
         )
     }
 
@@ -2642,24 +2647,54 @@ final class AppModel {
             )
         case .verifyHelper:
             verifyHelper()
-        case .runAutoTick(let brewing):
-            Task { await closedDisplayAuto.autoTick(brewing: brewing) }
+        case .runAutoTick:
+            Task {
+                if settings.closedDisplayOnlyWhileBrewing, session.isActive, closedDisplay.isBusy { return }
+                await closedDisplayAuto.autoTick {
+                    self.session.isActive && !self.helperOperationInFlight
+                }
+            }
         case .refreshThenEnforce(let delay):
             refreshThenEnforceClosedDisplay(after: delay.map { .seconds($0) })
         case .clearForeignHold(let announce):
-            if announce {
-                // Never a password dialog out of nowhere: say what it is for
-                // first (the dialog itself names "osascript", not Keepresso).
-                notifier.notify(
-                    title: L("Keepresso needs your password"),
-                    body: machineHasBattery
-                        ? L("No session is running, so closed-display mode should be off. Enter your administrator password to switch it off.")
-                        : L("No session is running, so the sleep override should be off. Enter your administrator password to switch it off."),
-                    sound: true
-                )
+            runAfterPossibleAuthPrompt(needsPrompt: announce) {
+                await self.clearForeignClosedDisplayHold(allowPrompt: announce)
             }
-            setClosedDisplay(false, userInitiated: false)
         }
+    }
+
+    private func clearForeignClosedDisplayHold(allowPrompt: Bool) async {
+        let conditions = closedDisplayConditions
+        guard !conditions.settingIsBusy, !conditions.automationChangingHold,
+              ClosedDisplayAuthority.shouldClearForeignHold(
+                onlyWhileBrewing: conditions.onlyWhileBrewing,
+                brewing: conditions.brewing,
+                automationHolding: conditions.automationHolding,
+                settingIsOn: conditions.settingIsOn == true,
+                canApply: true
+              ) else {
+            closedDisplayCoordinator.cancelForeignHoldClear(allowPrompt: allowPrompt)
+            return
+        }
+        let needsPrompt = !helperInstalled
+        if needsPrompt {
+            guard allowPrompt else {
+                closedDisplayCoordinator.rearmForeignHoldClear()
+                return
+            }
+            notifier.notify(
+                title: L("Keepresso needs your password"),
+                body: machineHasBattery
+                    ? L("No session is running, so closed-display mode should be off. Enter your administrator password to switch it off.")
+                    : L("No session is running, so the sleep override should be off. Enter your administrator password to switch it off."),
+                sound: true
+            )
+        }
+        let result = await closedDisplay.set(false, allowAuthorizationPrompt: needsPrompt)
+        if !needsPrompt, result != .applied {
+            closedDisplayCoordinator.cancelForeignHoldClear(allowPrompt: allowPrompt)
+        }
+        if helperInstalled, case .failed = result { verifyHelper() }
     }
 
     private func refreshThenEnforceClosedDisplay(
@@ -2698,7 +2733,8 @@ final class AppModel {
             safetyLiftedClosedDisplay = false
             return
         }
-        guard !safetyWritePending, !closedDisplay.isBusy else { return }
+        guard !closedDisplayAuto.isHolding, !closedDisplayAuto.isChangingHold,
+              !closedDisplayCoordinator.refreshPending, !safetyWritePending, !closedDisplay.isBusy else { return }
         let action = SafetyPauseClosedDisplay.decide(
             paused: session.pausedByBattery,
             thermalStopped: thermal,

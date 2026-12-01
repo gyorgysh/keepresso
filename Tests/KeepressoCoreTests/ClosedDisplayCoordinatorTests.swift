@@ -31,10 +31,21 @@ private func conditions(
 }
 
 @MainActor
+@Test func tickLetsADisabledAutomationReleaseAnOwnedHold() {
+    let coordinator = ClosedDisplayCoordinator()
+    let disabledWithHold = conditions(onlyWhileBrewing: false, brewing: true, automationHolding: true)
+    #expect(coordinator.tick(disabledWithHold) == [.runAutoTick])
+    #expect(coordinator.tick(conditions(onlyWhileBrewing: false)) == [
+        .refreshThenEnforce(delay: ClosedDisplayCoordinator.mirrorDelay)
+    ])
+    #expect(coordinator.tick(conditions(onlyWhileBrewing: false, brewing: true)).isEmpty)
+}
+
+@MainActor
 @Test func tickPulsesTheAutomationWithTheSessionState() {
     let coordinator = ClosedDisplayCoordinator()
-    #expect(coordinator.tick(conditions(brewing: true)).contains(.runAutoTick(brewing: true)))
-    #expect(coordinator.tick(conditions(brewing: false)).contains(.runAutoTick(brewing: false)))
+    #expect(coordinator.tick(conditions(brewing: true)).contains(.runAutoTick))
+    #expect(coordinator.tick(conditions(brewing: false)).contains(.runAutoTick))
 }
 
 @MainActor
@@ -168,7 +179,7 @@ private func conditions(
     let token = coordinator.beginRefresh()
     #expect(coordinator.enforce(foreign) == nil)
     let ticked = coordinator.tick(foreign)
-    #expect(ticked.contains(.runAutoTick(brewing: false)))
+    #expect(ticked.contains(.runAutoTick))
     #expect(!ticked.contains(.clearForeignHold(announce: false)))
     #expect(coordinator.endRefresh(token, settingIsOn: true))
     #expect(coordinator.enforce(foreign) == .clearForeignHold(announce: false))
@@ -217,4 +228,14 @@ private func conditions(
     #expect(coordinator.tick(conditions(settingIsOn: true)).contains(.clearForeignHold(announce: false)))
     coordinator.rearmForeignHoldClear()
     #expect(coordinator.enforce(conditions(settingIsOn: true)) == .clearForeignHold(announce: false))
+}
+
+@MainActor
+@Test func foreignHoldEnforcementWaitsForAutomationWrites() {
+    let coordinator = ClosedDisplayCoordinator()
+    var snapshot = conditions(brewing: false, settingIsOn: true)
+    snapshot.automationChangingHold = true
+    #expect(coordinator.enforce(snapshot) == nil)
+    snapshot.automationChangingHold = false
+    #expect(coordinator.enforce(snapshot) != nil)
 }
