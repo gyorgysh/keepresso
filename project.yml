@@ -68,8 +68,8 @@ targets:
       properties:
         CFBundleName: Keepresso
         CFBundleDisplayName: Keepresso
-        CFBundleShortVersionString: "1.30.0"
-        CFBundleVersion: "47"
+        CFBundleShortVersionString: "1.31.0"
+        CFBundleVersion: "48"
         LSUIElement: true
         LSMinimumSystemVersion: "14.0"
         CFBundleLocalizations: [en, de, es, fr, it, hu, pt-BR, tr, ru, ja, ko, pl, uk, zh-Hans, zh-Hant]
@@ -106,8 +106,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.gyorgy.keepresso
-        MARKETING_VERSION: "1.30.0"
-        CURRENT_PROJECT_VERSION: "47"
+        MARKETING_VERSION: "1.31.0"
+        CURRENT_PROJECT_VERSION: "48"
         SWIFT_VERSION: "5.9"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Bridges the Objective-C virtual-display wrapper (private CG API) to Swift.
@@ -176,8 +176,8 @@ targets:
         # __info_plist section, where build-setting expansion is not something
         # to depend on, and a stale helper version only misleads crash/launchd
         # and BTM logs.
-        CFBundleShortVersionString: "1.30.0"
-        CFBundleVersion: "47"
+        CFBundleShortVersionString: "1.31.0"
+        CFBundleVersion: "48"
     settings:
       base:
         PRODUCT_NAME: keepresso-helper
@@ -210,8 +210,8 @@ targets:
       properties:
         CFBundleName: KeepressoWidget
         CFBundleDisplayName: Keepresso
-        CFBundleShortVersionString: "1.30.0"
-        CFBundleVersion: "47"
+        CFBundleShortVersionString: "1.31.0"
+        CFBundleVersion: "48"
         CFBundleLocalizations: [en, de, es, fr, it, hu, pt-BR, tr, ru, ja, ko, pl, uk, zh-Hans, zh-Hant]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -227,8 +227,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.gyorgy.keepresso.widget
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        MARKETING_VERSION: "1.30.0"
-        CURRENT_PROJECT_VERSION: "47"
+        MARKETING_VERSION: "1.31.0"
+        CURRENT_PROJECT_VERSION: "48"
         SWIFT_VERSION: "5.9"
         ENABLE_HARDENED_RUNTIME: true
         CODE_SIGN_STYLE: Automatic

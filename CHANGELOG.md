@@ -3,6 +3,81 @@
 All notable changes to Keepresso are documented here, grouped by release.
 Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.31.0]
+
+Theme: control Keepresso from outside the app, wake for Hermes schedules, and closed-lid sessions you can trust.
+
+### Added
+
+- **Switch between Automatic and Manual from outside the app.** Use
+  `keepresso mode automatic` or `keepresso mode manual`, the
+  `keepresso://mode?set=automatic` URL, the new Set Keepresso Mode Shortcuts
+  action, or the `set_mode` MCP tool. The MCP server can also start and stop
+  keeping awake. Switching to Automatic needs trigger automation on and never
+  overrides a battery or thermal pause.
+- **Wake for Hermes Agent cron jobs.** Scheduled AI Runs discovers local
+  Hermes cron jobs in the default profile and every named profile, shows each
+  job with its profile and next run, and wakes the Mac before each run.
+  Paused, finished, and one-time jobs are skipped, and job prompts are never
+  read. Suggested by @balllaan (#59).
+- **A Notifications tab in Preferences.** Every notification setting now lives
+  in one place, including the hotspot alerts.
+- **Richer `keepresso status --json`.** Existing fields are unchanged. New
+  fields show what holds the session (manual, the trigger rules holding it, or
+  a lease), the current mode, battery or thermal pauses, what automation may
+  do, and live battery, Low Power Mode, thermal pressure, and display
+  readings. The readings are taken only when you ask, with no extra disk
+  writes, and never include data macOS guards behind a permission.
+- **Allow apps and scripts to control Keepresso**, in Preferences ▸
+  Automation and on by default. Turn it off to ignore every start, stop, and
+  mode change from URLs, the CLI, MCP, and Shortcuts. The menu and widgets
+  keep working.
+- A **Mode changed** event for hooks.
+
+### Fixed
+
+- **Idle agent sessions stop holding the Mac awake.** Sessions with no fresh
+  activity no longer keep the trigger held after their records go stale.
+  Reported by @schmijan (#56).
+- **Monthly scheduled wakes land on the right days.** Codex monthly rules
+  with last-day values such as -1 now wake on the last days of each month
+  instead of dropping those days, and cron schedules handle the repeated hour
+  when clocks go back. Reported by @gbettineschi (#58).
+- **Closed-lid protection stays on for the whole session.** When the helper
+  is not installed and macOS drops the sleep override mid-session, the
+  fallback watchdog puts it back within seconds. Contributed by @sam-gurdus
+  (#57).
+- **Closed-display holds are released when brewing stops.** A hold that lands
+  late, after the session already ended or the option was switched off, is
+  released instead of keeping the sleep override on. Contributed by
+  @gbettineschi (#51).
+- **The lid-closed thermal guard keeps its cooldown.** Releasing the sleep
+  override no longer disarms the thermal pause before the Mac has cooled.
+  Contributed by @gbettineschi (#46).
+- **Fan control works on M5 Macs.** The helper probes both spellings of the
+  fan mode key, since M5 firmware uses a lowercase variant. Contributed by
+  @nexmoe (#37).
+- **Display sleep prevention holds at zero brightness.** With "Stay on at 0%
+  brightness" selected, closing the lid keeps the display assertion instead
+  of letting the panel idle-sleep and lock the session. Contributed by
+  @sam-gurdus (#36).
+- **Claude Code from the `claude-code@latest` Homebrew cask is recognized.**
+  Its version now counts, so the StopFailure hook is written and a turn ended
+  by an API error stops holding the session. Contributed by @schmijan (#55).
+- **Waking up no longer acts on pre-sleep readings.** After sleep, triggers
+  wait for a fresh process scan before deciding, so stale data cannot restart
+  a session. Contributed by @gbettineschi (#39).
+- **Muting the hotspot alert no longer drops the connection.** Turning off
+  the connect notification keeps an in-progress connection running.
+- **Clearing a leftover closed-display hold by hand now prompts when it needs
+  your password**, instead of failing without explanation. Only the one
+  unattended clear per run spends the automatic prompt allowance.
+- **A quick restart no longer leaves closed-display protection off.**
+  Watchdog flags now carry the run that created them, so the old loop cannot
+  remove the new run's flag.
+- **Test Fans waits out slow firmware unlocks** instead of reporting failure
+  on the first refused write.
+
 ## [1.30.0] - 2026-11-10
 
 ### Added
