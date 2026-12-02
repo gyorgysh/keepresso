@@ -30,6 +30,23 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
     /// the acknowledgment channel for `keepresso wake set` / `clear`.
     public var lastWakeRequestId: String?
     public var lastWakeRequestOutcome: String?
+    /// The shape version of this file. Absent in files from older apps
+    /// (version 1). Every later version only adds fields.
+    public var schemaVersion: Int?
+    /// The running session, or `nil` while idle (and in older files).
+    public var session: StatusSessionInfo?
+    /// `manual` or `automatic`, see ``KeepressoMode``. A string, not the
+    /// enum, so a value added later never breaks an older reader's decode.
+    public var mode: String?
+    /// Safety pauses and the thermal guard, see ``StatusSafetyInfo``.
+    public var safety: StatusSafetyInfo?
+    /// What outside tools are allowed to do right now.
+    public var capabilities: StatusCapabilities?
+    /// The last control request (mode, start, stop) the app processed and
+    /// how it ended, the acknowledgment channel for `keepresso mode` and the
+    /// MCP control tools.
+    public var lastControlRequestId: String?
+    public var lastControlRequestOutcome: String?
 
     public init(
         isActive: Bool,
@@ -42,7 +59,14 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         leaseIDs: [String]? = nil,
         leasesEnabled: Bool? = nil,
         lastWakeRequestId: String? = nil,
-        lastWakeRequestOutcome: String? = nil
+        lastWakeRequestOutcome: String? = nil,
+        schemaVersion: Int? = nil,
+        session: StatusSessionInfo? = nil,
+        mode: String? = nil,
+        safety: StatusSafetyInfo? = nil,
+        capabilities: StatusCapabilities? = nil,
+        lastControlRequestId: String? = nil,
+        lastControlRequestOutcome: String? = nil
     ) {
         self.isActive = isActive
         self.endsAt = endsAt
@@ -55,6 +79,80 @@ public struct StatusSnapshot: Codable, Equatable, Sendable {
         self.leasesEnabled = leasesEnabled
         self.lastWakeRequestId = lastWakeRequestId
         self.lastWakeRequestOutcome = lastWakeRequestOutcome
+        self.schemaVersion = schemaVersion
+        self.session = session
+        self.mode = mode
+        self.safety = safety
+        self.capabilities = capabilities
+        self.lastControlRequestId = lastControlRequestId
+        self.lastControlRequestOutcome = lastControlRequestOutcome
+    }
+
+    /// The version this build writes.
+    public static let currentSchemaVersion = 2
+}
+
+/// The running session in `status.json`. Only fields that change when the
+/// session itself changes, so the file is not rewritten on a timer.
+public struct StatusSessionInfo: Codable, Equatable, Sendable {
+    /// `manual`, `automatic`, or `lease`, see ``SessionOwner``.
+    public var owner: String
+    public var startedAt: Date?
+    /// The user's labels for the trigger rules holding an automatic session.
+    /// Labels only, never the readings behind them.
+    public var holdingRules: [String]?
+
+    public init(owner: String, startedAt: Date?, holdingRules: [String]? = nil) {
+        self.owner = owner
+        self.startedAt = startedAt
+        self.holdingRules = holdingRules
+    }
+}
+
+/// Safety state in `status.json`.
+public struct StatusSafetyInfo: Codable, Equatable, Sendable {
+    /// `battery` or `thermal` while a safety pause stops brewing, else nil.
+    public var pausedBy: String?
+    /// `clear`, `fansBoosted`, or `stopped` while the thermal safety net is
+    /// on, nil while it is off.
+    public var thermalGuardStage: String?
+
+    public init(pausedBy: String? = nil, thermalGuardStage: String? = nil) {
+        self.pausedBy = pausedBy
+        self.thermalGuardStage = thermalGuardStage
+    }
+}
+
+/// The Automation access preferences, so a client knows what it may do
+/// without trying.
+public struct StatusCapabilities: Codable, Equatable, Sendable {
+    /// Start, stop, toggle, and mode changes from URLs, the CLI, MCP, and
+    /// Shortcuts.
+    public var control: Bool
+    public var leases: Bool
+    public var wakeSchedule: Bool
+
+    public init(control: Bool, leases: Bool, wakeSchedule: Bool) {
+        self.control = control
+        self.leases = leases
+        self.wakeSchedule = wakeSchedule
+    }
+}
+
+/// What `keepresso status --json` and the MCP `get_status` tool print: the
+/// app's snapshot plus readings the caller takes itself at call time. The
+/// `appRunning` and `status` keys are the original contract and never change
+/// meaning. Later additions only add keys.
+public struct StatusReport: Codable, Sendable {
+    public var appRunning: Bool
+    public var status: StatusSnapshot
+    /// Live readings, nil when the caller did not take them.
+    public var system: SystemReadings?
+
+    public init(appRunning: Bool, status: StatusSnapshot, system: SystemReadings? = nil) {
+        self.appRunning = appRunning
+        self.status = status
+        self.system = system
     }
 }
 

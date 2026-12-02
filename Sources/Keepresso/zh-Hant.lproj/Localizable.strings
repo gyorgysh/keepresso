@@ -947,3 +947,5 @@
 "Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "密碼、核准與設定方面的問題一律會通知，因為這些通知會說明 Keepresso 需要您做什麼。";
 "Notifications are turned off for Keepresso in System Settings." = "Keepresso 的通知已在系統設定中關閉。";
 "Banner style, sounds, and Focus are managed in System Settings." = "橫幅樣式、聲音與專注模式可在系統設定中管理。";
+"Allow apps and scripts to control Keepresso" = "允許 App 與指令碼控制 Keepresso";
+"Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work." = "允許捷徑、keepresso:// 連結、keepresso 指令與 AI 智能體啟動和停止保持喚醒，並在自動與手動之間切換。選單和小工具一律可用。";

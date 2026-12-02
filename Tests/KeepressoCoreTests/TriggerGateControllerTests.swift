@@ -173,3 +173,23 @@ private final class TestClock: @unchecked Sendable {
     #expect(gate.ruleStates()?.first?.inGrace == true)
     #expect(gate.engine?.isSatisfied() == true)
 }
+
+@MainActor
+@Test func heldRuleLabelsLeaveOutPermissionGatedRulesAndThrottle() {
+    var now = Date(timeIntervalSinceReferenceDate: 0)
+    let network = GateFakeNetwork(NetworkSnapshot(ssid: "Home"))
+    let displays = GateFakeDisplays(DisplaySnapshot(externalDisplayCount: 1, totalDisplayCount: 2))
+    let factory = TriggerFactory(displays: displays, network: network, now: { now })
+    let gate = TriggerGateController(factory: factory, now: { now })
+    #expect(gate.heldRuleLabels() == nil)
+
+    gate.rebuild(rules: [.wifiSSID("Home"), .externalDisplay], combine: .any, enabled: true)
+    // The Wi-Fi rule holds, but its name needs Location: never reported.
+    #expect(gate.heldRuleLabels() == [TriggerRule.externalDisplay.label])
+
+    displays.current = DisplaySnapshot(externalDisplayCount: 0, totalDisplayCount: 1)
+    now = now.addingTimeInterval(1)
+    #expect(gate.heldRuleLabels() == [TriggerRule.externalDisplay.label])
+    now = now.addingTimeInterval(TriggerGateController.heldLabelsTTL)
+    #expect(gate.heldRuleLabels() == [])
+}

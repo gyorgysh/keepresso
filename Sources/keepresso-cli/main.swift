@@ -9,6 +9,12 @@ App commands (delivered to the Keepresso app, launching it if needed):
   keepresso stop
   keepresso toggle
   keepresso status [--json]     exit 0 awake, 1 not, 2 app not running
+  keepresso mode [manual|automatic] [--json]
+                                show or switch Manual / Automatic mode
+
+  start, stop, toggle, and mode work while "Allow apps and scripts to
+  control Keepresso" is on in Preferences (the default). status --json also
+  reports live battery, thermal pressure, and display readings.
 
 Standalone holds (this process holds the assertion, caffeinate-style):
   keepresso -i                  hold until Ctrl-C
@@ -73,6 +79,13 @@ func appVersion() -> String? {
 }
 
 func runRemote(_ command: CLIRequest.RemoteCommand) -> Never {
+    // Refuse up front when the running app has control turned off, instead
+    // of reporting success for a URL the app will ignore.
+    if let snapshot = StatusFile.read(), snapshot.pid > 1,
+       kill(snapshot.pid, 0) == 0 || errno == EPERM,
+       snapshot.capabilities?.control == false {
+        fail("control by apps and scripts is turned off in Keepresso's preferences.", code: 4)
+    }
     let open = Process()
     open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
     // -g: deliver in the background, a menu-bar app has nothing to bring forward.
@@ -89,11 +102,6 @@ func runRemote(_ command: CLIRequest.RemoteCommand) -> Never {
     exit(0)
 }
 
-struct StatusReport: Codable {
-    var appRunning: Bool
-    var status: StatusSnapshot
-}
-
 func runStatus(json: Bool) -> Never {
     guard let snapshot = StatusFile.read() else {
         fail("no status recorded yet. Launch the Keepresso app once.", code: 2)
@@ -105,7 +113,9 @@ func runStatus(json: Bool) -> Never {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = (try? encoder.encode(StatusReport(appRunning: appRunning, status: snapshot))) ?? Data()
+        let report = StatusReport(
+            appRunning: appRunning, status: snapshot, system: SystemReadings.current())
+        let data = (try? encoder.encode(report)) ?? Data()
         print(String(decoding: data, as: UTF8.self))
     } else if !appRunning {
         print("Keepresso is not running.")
@@ -229,6 +239,28 @@ func runWake(_ command: CLIRequest.WakeCommand) -> Never {
     exit(outcome.exitCode)
 }
 
+func runMode(_ command: CLIRequest.ModeCommand) -> Never {
+    let client = ControlClient.real()
+    let outcome: LeaseOutcome
+    let json: Bool
+    switch command {
+    case .show(let wantsJSON):
+        outcome = client.currentMode()
+        json = wantsJSON
+    case .set(let mode, let wantsJSON):
+        outcome = client.setMode(mode)
+        json = wantsJSON
+    }
+    if json {
+        print(outcome.json)
+    } else if outcome.exitCode == 0 {
+        print(outcome.human)
+    } else {
+        FileHandle.standardError.write(Data("keepresso: \(outcome.human)\n".utf8))
+    }
+    exit(outcome.exitCode)
+}
+
 func runAgentHook(event: String) -> Never {
     let payload = FileHandle.standardInput.readDataToEndOfFile()
     AgentHooks.handle(event: event, payloadData: payload, parentPid: getppid())
@@ -337,4 +369,6 @@ case .lease(let command):
     runLease(command)
 case .wake(let command):
     runWake(command)
+case .mode(let command):
+    runMode(command)
 }

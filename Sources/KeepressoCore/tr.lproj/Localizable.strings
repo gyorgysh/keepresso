@@ -273,3 +273,4 @@
 "Allow Location access to find Wi-Fi networks." = "Wi-Fi ağlarını bulmak için konum erişimine izin verin.";
 "A network connection is already available." = "Zaten bir ağ bağlantısı var.";
 "Turn on Wi-Fi to connect to the hotspot." = "Erişim noktasına bağlanmak için Wi-Fi’yi açın.";
+"Mode changed" = "Mod değişti";

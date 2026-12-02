@@ -947,3 +947,5 @@
 "Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "Parola, onay ve kurulum sorunları her zaman bildirim gönderir, çünkü Keepresso'nun sizden neye ihtiyaç duyduğunu açıklarlar.";
 "Notifications are turned off for Keepresso in System Settings." = "Keepresso için bildirimler Sistem Ayarları'nda kapatılmış.";
 "Banner style, sounds, and Focus are managed in System Settings." = "Afiş stili, sesler ve Odak, Sistem Ayarları'nda yönetilir.";
+"Allow apps and scripts to control Keepresso" = "Uygulamaların ve komut dosyalarının Keepresso'yu denetlemesine izin ver";
+"Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work." = "Kısayollar'ın, keepresso:// bağlantılarının, keepresso komutunun ve yapay zeka aracılarının uyanık tutmayı başlatıp durdurmasına ve Otomatik ile Manuel arasında geçiş yapmasına izin verir. Menü ve widget'lar her zaman çalışır.";

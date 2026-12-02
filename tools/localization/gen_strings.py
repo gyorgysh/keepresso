@@ -67,6 +67,7 @@ from catalog_v125_battery_resume import CORE as V125_BATTERY_RESUME_CORE
 from catalog_menu_customization import APP as MENU_CUSTOMIZATION_APP
 from catalog_connectivity import APP as CONNECTIVITY_APP, CORE as CONNECTIVITY_CORE
 from catalog_notifications import APP as NOTIFICATIONS_APP
+from catalog_automation_control import APP as AUTOMATION_CONTROL_APP, CORE as AUTOMATION_CONTROL_CORE
 
 
 def merge_overlay(catalog: dict, lang: str, table: dict, name: str):
@@ -102,6 +103,8 @@ def merge_extra_langs():
     APP.update(CONNECTIVITY_APP)
     CORE.update(CONNECTIVITY_CORE)
     APP.update(NOTIFICATIONS_APP)
+    APP.update(AUTOMATION_CONTROL_APP)
+    CORE.update(AUTOMATION_CONTROL_CORE)
 
 
 if __name__ == "__main__":

@@ -68,6 +68,7 @@ public final class TriggerGateController {
         factory.setAgentEvidenceEnabled(wantsAgentEvidence)
         cachedStates = nil
         cachedAt = nil
+        heldLabelsCache = nil
     }
 
     /// Live satisfaction of each rule, aligned with the rules the engine was
@@ -100,6 +101,35 @@ public final class TriggerGateController {
         cachedStates = states
         cachedAt = now()
         return states
+    }
+
+    private var heldLabelsCache: (labels: [String], at: Date)?
+    /// How long ``heldRuleLabels()`` reuses its answer, so status costs at
+    /// most one pass over the rules every few seconds.
+    static let heldLabelsTTL: TimeInterval = 5
+
+    /// Labels of the rules satisfied right now, for `status.json`, which any
+    /// local process can read. Rules that need a privacy permission (Wi-Fi
+    /// name, Bluetooth, calendar) are left out: their label and held state
+    /// would tell a caller what only Keepresso was allowed to see.
+    public func heldRuleLabels() -> [String]? {
+        guard let engine else {
+            heldLabelsCache = nil
+            return nil
+        }
+        let instant = now()
+        if let cache = heldLabelsCache, instant.timeIntervalSince(cache.at) < Self.heldLabelsTTL {
+            return cache.labels
+        }
+        let held: [TriggerRule]
+        if let cachedAt, let cachedStates, instant.timeIntervalSince(cachedAt) < Self.ttl {
+            held = cachedStates.filter(\.satisfied).map(\.rule)
+        } else {
+            held = zip(engineRules, engine.triggers).filter { $0.1.isSatisfied() }.map(\.0)
+        }
+        let labels = held.filter { $0.requiredPermission == nil }.map(\.label)
+        heldLabelsCache = (labels, instant)
+        return labels
     }
 
     public static let freshObservationTimeout: TimeInterval = 15

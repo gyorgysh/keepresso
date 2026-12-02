@@ -40,9 +40,21 @@ private func makeServer(
         readSched: { SystemWakeState() },
         generateId: { idA }
     )
+    let controlClient = ControlClient(
+        now: { base },
+        writeRequest: { _ in },
+        claimRequest: { _ in true },
+        readStatus: { effective },
+        nudgeApp: { true },
+        sleep: { _ in },
+        isPidAlive: { $0 == 77 },
+        generateId: { idA }
+    )
     let server = MCPServer(
         leaseClient: client,
         wakeClient: wakeClient,
+        controlClient: controlClient,
+        readSystem: { nil },
         readStatus: { effective },
         isPidAlive: { $0 == 77 },
         wakeState: { SystemWakeState(scheduledWakes: [base], repeatingSummary: "wakeorpoweron at 4:00AM every day") },
@@ -114,6 +126,7 @@ private func json(_ line: String?) throws -> [String: Any] {
         "acquire_lease", "heartbeat_lease", "release_lease",
         "list_leases", "get_status", "get_wake_schedule",
         "set_wake_schedule", "clear_wake_schedule",
+        "get_mode", "set_mode", "start_keep_awake", "stop_keep_awake",
     ])
     #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
 }
@@ -223,4 +236,33 @@ private func json(_ line: String?) throws -> [String: Any] {
         ((response["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String)
     let payload = try json(text)
     #expect(payload["error"] as? String == "acquire_lease needs a positive ttl_seconds")
+}
+
+@Test func modeToolsValidateAndReport() throws {
+    let snapshot = StatusSnapshot(
+        isActive: false, triggersEnabled: true, triggersPaused: true, pid: 77, writtenAt: base
+    )
+    let (server, _) = makeServer(snapshot: snapshot)
+
+    let mode = try json(server.handle(
+        line: #"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_mode","arguments":{}}}"#
+    ))
+    let modeText = try #require(
+        ((mode["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String)
+    #expect(modeText.contains("\"mode\" : \"manual\""))
+
+    let bad = try json(server.handle(
+        line: #"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"set_mode","arguments":{"mode":"sometimes"}}}"#
+    ))
+    #expect((bad["result"] as? [String: Any])?["isError"] as? Bool == true)
+
+    let badMinutes = try json(server.handle(
+        line: #"{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"start_keep_awake","arguments":{"minutes":-1}}}"#
+    ))
+    #expect((badMinutes["result"] as? [String: Any])?["isError"] as? Bool == true)
+
+    let boolMinutes = try json(server.handle(
+        line: #"{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"start_keep_awake","arguments":{"minutes":true}}}"#
+    ))
+    #expect((boolMinutes["result"] as? [String: Any])?["isError"] as? Bool == true)
 }

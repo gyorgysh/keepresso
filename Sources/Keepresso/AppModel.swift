@@ -1467,7 +1467,70 @@ final class AppModel {
 
     @ObservationIgnored private let widgetSync = WidgetStateSync()
 
+    @ObservationIgnored private var lastReportedMode: KeepressoMode?
+
+    var currentMode: KeepressoMode {
+        .current(triggersEnabled: settings.triggersEnabled, triggersPaused: triggersPaused)
+    }
+
+    /// The richer status fields. Every value here changes only when the
+    /// session, mode, safety state, or preferences change, so the per-second
+    /// sync still writes `status.json` only on a real change.
+    private func statusDetails() -> StatusDetails {
+        var sessionInfo: StatusSessionInfo?
+        if session.isActive {
+            let owner: SessionOwner
+            if session.isLeaseHeld {
+                owner = .lease
+            } else if session.triggerGate != nil {
+                owner = .automatic
+            } else {
+                owner = .manual
+            }
+            sessionInfo = StatusSessionInfo(
+                owner: owner.rawValue,
+                startedAt: session.startedAt,
+                holdingRules: owner == .automatic ? gate.heldRuleLabels() : nil
+            )
+        }
+        let pausedBy: String? = session.pausedByThermal ? "thermal"
+            : (session.pausedByBattery ? "battery" : nil)
+        let stage: String?
+        if thermalGuard.config == nil {
+            stage = nil
+        } else {
+            switch thermalGuard.state.stage {
+            case .clear: stage = "clear"
+            case .fansBoosted: stage = "fansBoosted"
+            case .stopped: stage = "stopped"
+            }
+        }
+        return StatusDetails(
+            session: sessionInfo,
+            mode: currentMode,
+            safety: StatusSafetyInfo(pausedBy: pausedBy, thermalGuardStage: stage),
+            capabilities: StatusCapabilities(
+                control: settings.automationControlEnabled,
+                leases: settings.automationLeasesEnabled,
+                wakeSchedule: settings.automationWakeControlEnabled
+            ),
+            lastControlRequestId: lastControlRequestId,
+            lastControlRequestOutcome: lastControlRequestOutcome
+        )
+    }
+
+    /// Fires the mode-changed hook for any path that changed the mode: the
+    /// menu, a widget, Preferences, or automation.
+    private func noteModeChange() {
+        let mode = currentMode
+        if let lastReportedMode, lastReportedMode != mode {
+            hookDispatcher.fire(.modeChanged)
+        }
+        lastReportedMode = mode
+    }
+
     func syncWidgetState() {
+        noteModeChange()
         let endsAt = session.remaining.map {
             Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate + $0).rounded())
         }
@@ -1481,7 +1544,8 @@ final class AppModel {
             leaseIDs: session.liveLeases.map(\.id).sorted(),
             leasesEnabled: settings.automationLeasesEnabled,
             lastWakeRequestId: lastWakeRequestId,
-            lastWakeRequestOutcome: lastWakeRequestOutcome
+            lastWakeRequestOutcome: lastWakeRequestOutcome,
+            details: statusDetails()
         )
     }
 
@@ -1492,7 +1556,15 @@ final class AppModel {
                 triggersEnabled: settings.triggersEnabled,
                 triggersPaused: triggersPaused
             ),
-            leasesEnabled: settings.automationLeasesEnabled
+            leasesEnabled: settings.automationLeasesEnabled,
+            details: StatusDetails(
+                mode: currentMode,
+                capabilities: StatusCapabilities(
+                    control: settings.automationControlEnabled,
+                    leases: settings.automationLeasesEnabled,
+                    wakeSchedule: settings.automationWakeControlEnabled
+                )
+            )
         )
     }
 
@@ -1615,7 +1687,65 @@ final class AppModel {
         set {
             settings.automationWakeControlEnabled = newValue
             persist()
+            syncWidgetState()
         }
+    }
+
+    var automationControlEnabled: Bool {
+        get { settings.automationControlEnabled }
+        set {
+            settings.automationControlEnabled = newValue
+            persist()
+            syncWidgetState()
+        }
+    }
+
+    @ObservationIgnored private var lastControlRequestId: String?
+    @ObservationIgnored private var lastControlRequestOutcome: String?
+
+    private var controlContext: AutomationControl.Context {
+        AutomationControl.Context(
+            controlEnabled: settings.automationControlEnabled,
+            triggersEnabled: settings.triggersEnabled,
+            triggersPaused: triggersPaused,
+            isActive: session.isActive,
+            safetyPaused: session.pausedByBattery || session.pausedByThermal
+        )
+    }
+
+    /// Applies a decided control effect with the same methods the menu uses.
+    private func apply(_ effect: AutomationControl.Effect) {
+        switch effect {
+        case .none:
+            break
+        case .pauseTriggers:
+            pauseTriggers(cause: .command)
+        case .resumeTriggers:
+            resumeTriggers()
+        case .start(let mode):
+            handle(.start(mode: mode))
+        case .stop:
+            handle(.stop)
+        }
+    }
+
+    private func processAutomationControlRequest() {
+        guard let request = AutomationControlRequestFile.read() else { return }
+        guard AutomationControlRequestFile.claim(requestId: request.requestId) else { return }
+        let decision = AutomationControl.decide(request, context: controlContext, now: Date())
+        apply(decision.effect)
+        lastControlRequestId = request.requestId
+        lastControlRequestOutcome = decision.outcome.rawValue
+    }
+
+    /// Entry point for commands from outside the app (`keepresso://` URLs and
+    /// Shortcuts). Control commands run only while the user allows apps and
+    /// scripts to control Keepresso. Returns false when refused.
+    @discardableResult
+    func handleExternal(_ command: URLCommand) -> Bool {
+        if command.isControl, !settings.automationControlEnabled { return false }
+        handle(command)
+        return true
     }
 
     @ObservationIgnored private var lastWakeRequestId: String?
@@ -1657,9 +1787,17 @@ final class AppModel {
     func handle(_ command: URLCommand) {
         if command == .syncLeases {
             processAutomationWakeRequest()
+            processAutomationControlRequest()
             leaseEngine.invalidateStoreCache()
             session.reconcile()
             widgetSync.forceNextWrite()
+            syncWidgetState()
+            return
+        }
+        if case .setMode(let mode) = command {
+            var context = controlContext
+            context.controlEnabled = true
+            apply(AutomationControl.decideMode(mode, context: context).effect)
             syncWidgetState()
             return
         }
@@ -1678,7 +1816,7 @@ final class AppModel {
             } else {
                 session.start(mode: settings.defaultMode, cause: .command)
             }
-        case .syncLeases:
+        case .syncLeases, .setMode:
             break
         }
     }

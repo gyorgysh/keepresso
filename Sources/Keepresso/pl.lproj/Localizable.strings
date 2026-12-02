@@ -947,3 +947,5 @@
 "Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "Problemy z hasłem, zatwierdzeniem i konfiguracją zawsze wysyłają powiadomienie, ponieważ wyjaśniają, czego Keepresso od ciebie potrzebuje.";
 "Notifications are turned off for Keepresso in System Settings." = "Powiadomienia dla Keepresso są wyłączone w Ustawieniach systemowych.";
 "Banner style, sounds, and Focus are managed in System Settings." = "Styl banera, dźwięki i Skupienie są zarządzane w Ustawieniach systemowych.";
+"Allow apps and scripts to control Keepresso" = "Zezwól aplikacjom i skryptom na sterowanie Keepresso";
+"Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work." = "Pozwala Skrótom, linkom keepresso://, poleceniu keepresso i agentom AI włączać oraz wyłączać utrzymywanie w stanie czuwania, a także przełączać tryby Auto i Ręcznie. Menu i widżety działają zawsze.";

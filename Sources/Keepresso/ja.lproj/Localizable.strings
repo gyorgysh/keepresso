@@ -947,3 +947,5 @@
 "Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "パスワード、承認、設定の問題は常に通知されます。Keepresso があなたに必要としていることを説明するためです。";
 "Notifications are turned off for Keepresso in System Settings." = "Keepresso の通知はシステム設定でオフになっています。";
 "Banner style, sounds, and Focus are managed in System Settings." = "バナーのスタイル、サウンド、集中モードはシステム設定で管理します。";
+"Allow apps and scripts to control Keepresso" = "App とスクリプトによる Keepresso の操作を許可";
+"Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work." = "ショートカット、keepresso:// リンク、keepresso コマンド、AI エージェントによるスリープ防止の開始と停止、および自動と手動の切り替えを許可します。メニューとウィジェットは常に使えます。";

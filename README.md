@@ -184,9 +184,10 @@ It lives quietly in the menu bar, no Dock icon, no clutter.
   file, or move them to another Mac, from Preferences > General. The file is
   version-stamped and validated on import.
 - 🔗 **Shortcuts and URL scheme.** Native Shortcuts actions (Start, Stop,
-  Toggle) for Shortcuts, Spotlight, and Siri, plus a URL scheme for Raycast,
-  Alfred, or a shell script: `keepresso://start?duration=60`,
-  `keepresso://start?until=18:00`, `stop`, or `toggle`.
+  Toggle, Set Mode) for Shortcuts, Spotlight, and Siri, plus a URL scheme for
+  Raycast, Alfred, or a shell script: `keepresso://start?duration=60`,
+  `keepresso://start?until=18:00`, `stop`, `toggle`, or
+  `mode?set=automatic`.
 - 💻 **Closed-display mode.** Keep running with the **lid shut** and no external
   display, on power or battery, for an always-on Mac or one you carry mid-task.
   What the screen itself does is your choice: turn it off, keep it powered at
@@ -355,7 +356,9 @@ A ready-to-copy agent skill ships in the app at
 `Contents/Resources/AgentSkill/keep-awake`. Agents can also read the system
 wake schedule with `keepresso wake status`, and, if you flip the default-off
 switch in Preferences ▸ Automation, schedule wake-ups with
-`keepresso wake set`.
+`keepresso wake set`. The MCP server also offers `get_mode`, `set_mode`,
+`start_keep_awake`, and `stop_keep_awake`, under the same Allow apps and
+scripts to control Keepresso switch as the URL scheme.
 
 ## Install
 
@@ -450,8 +453,8 @@ Keepresso has no Dock icon by design. Everything lives in the menu bar.
 ### Driving it from Shortcuts or a script
 
 Keepresso ships native **Shortcuts actions**: Start Keeping Awake (optionally
-for _N_ minutes), Stop Keeping Awake, and Toggle Keep Awake, usable from the
-Shortcuts app, Spotlight, and Siri.
+for _N_ minutes), Stop Keeping Awake, Toggle Keep Awake, and Set Keepresso
+Mode (Automatic or Manual), usable from the Shortcuts app, Spotlight, and Siri.
 
 It also registers a `keepresso://` URL scheme so Raycast, Alfred, or a shell
 script can start or stop a session without opening the menu:
@@ -462,10 +465,19 @@ open "keepresso://start?duration=60"  # timed session, in minutes
 open "keepresso://start?until=18:00"  # until a wall-clock time (24h HH:MM)
 open "keepresso://stop"
 open "keepresso://toggle"
+open "keepresso://mode?set=automatic" # follow your trigger rules again
+open "keepresso://mode?set=manual"    # pause the trigger rules
 ```
 
-Either way, if triggers are on they pause first (same as the menu's Pause
-Triggers), so the command actually takes effect.
+Either way, start, stop, and toggle switch to Manual first (same as the
+menu's Automatic / Manual switch), so the command actually takes effect.
+Switching to Automatic needs trigger automation turned on, and never
+overrides a battery or thermal safety pause.
+
+All of these, plus the CLI and MCP control commands, work while **Allow apps
+and scripts to control Keepresso** is on in Preferences ▸ Automation (the
+default). Turn it off to ignore every programmatic start, stop, and mode
+change. The menu, widgets, and Control Center keep working.
 
 ### The `keepresso` command-line tool
 
@@ -480,12 +492,25 @@ keepresso start --for 90     # tell the app to brew for 90 minutes
 keepresso stop               # end the session
 keepresso status             # exit 0 awake, 1 not, 2 app not running
 keepresso status --json      # machine-readable, jq-friendly
+keepresso mode               # Manual or Automatic
+keepresso mode automatic     # switch, and wait for the app to confirm
 
 keepresso -t 3600            # hold an assertion itself for an hour
 keepresso -w $!              # stay awake until a process exits
 keepresso -d -i              # also keep the display awake, until Ctrl-C
 keepresso -u                 # wake the display now
 ```
+
+`status --json` keeps its original `appRunning` and `status` keys and only
+ever adds fields. Alongside them it reports what holds the session (`manual`,
+`automatic` with the labels of the rules holding it, or `lease`), the current mode,
+any battery or thermal safety pause, what automation may do, and a `system`
+object with battery, Low Power Mode, thermal pressure, and display readings.
+The CLI takes those readings itself when you run it, through public APIs
+that need no permission, so the app writes nothing extra to disk and nothing
+runs on a timer. Data macOS guards behind a permission is never included:
+rules that read Wi-Fi names, Bluetooth devices, or the calendar are left out
+of the rule labels.
 
 The standalone holds work even when the app is not running; `keepresso help`
 lists everything. Installed from a DMG instead of Homebrew? Symlink it

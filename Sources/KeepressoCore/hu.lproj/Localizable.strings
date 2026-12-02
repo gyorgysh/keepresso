@@ -273,3 +273,4 @@
 "Allow Location access to find Wi-Fi networks." = "A Wi-Fi-hálózatok kereséséhez engedélyezd a helyhozzáférést.";
 "A network connection is already available." = "Már elérhető egy hálózati kapcsolat.";
 "Turn on Wi-Fi to connect to the hotspot." = "A hotspothoz való csatlakozáshoz kapcsold be a Wi-Fi-t.";
+"Mode changed" = "Mód megváltozott";

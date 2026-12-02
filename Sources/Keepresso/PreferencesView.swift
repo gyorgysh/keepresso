@@ -1670,6 +1670,14 @@ private struct AutomationTab: View {
 
     private var automationLeasesSection: some View {
         Section {
+            Toggle("Allow apps and scripts to control Keepresso", isOn: Binding(
+                get: { model.automationControlEnabled },
+                set: { model.automationControlEnabled = $0 }
+            ))
+            Text("Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Toggle("Allow automation leases", isOn: Binding(
                 get: { model.automationLeasesEnabled },
                 set: { model.automationLeasesEnabled = $0 }

@@ -334,7 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             guard let command = URLCommand.parse(url) else { continue }
-            model.handle(command)
+            model.handleExternal(command)
         }
     }
 }

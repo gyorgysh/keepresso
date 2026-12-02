@@ -273,3 +273,4 @@
 "Allow Location access to find Wi-Fi networks." = "Дозвольте доступ до геопозиції для пошуку мереж Wi-Fi.";
 "A network connection is already available." = "Мережеве підключення вже доступне.";
 "Turn on Wi-Fi to connect to the hotspot." = "Увімкніть Wi-Fi для підключення до точки доступу.";
+"Mode changed" = "Режим змінено";

@@ -947,3 +947,5 @@
 "Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "A jelszóval, jóváhagyással és beállítással kapcsolatos problémákról mindig értesítést kap, mert ezek olyasmit magyaráznak el, amire a Keepressónak szüksége van öntől.";
 "Notifications are turned off for Keepresso in System Settings." = "Az értesítések ki vannak kapcsolva a Keepresso számára a Rendszerbeállításokban.";
 "Banner style, sounds, and Focus are managed in System Settings." = "A szalagcím stílusát, a hangokat és a Fókuszt a Rendszerbeállításokban kezelheti.";
+"Allow apps and scripts to control Keepresso" = "Alkalmazások és szkriptek általi Keepresso-vezérlés engedélyezése";
+"Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work." = "Engedi, hogy a Parancsikonok, a keepresso:// hivatkozások, a keepresso parancs és az AI-ügynökök elindítsák és leállítsák az ébren tartást, valamint váltsanak az Automatikus és a Kézi mód között. A menü és a widgetek mindig működnek.";

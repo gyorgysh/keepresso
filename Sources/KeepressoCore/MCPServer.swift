@@ -17,6 +17,10 @@ public struct MCPServer {
     public var leaseClient: LeaseClient
     /// Wake set/clear operations; status reads go through `wakeState`.
     public var wakeClient: WakeClient
+    /// Mode, start, and stop requests.
+    public var controlClient: ControlClient
+    /// Live system readings for `get_status`, taken at call time.
+    public var readSystem: () -> SystemReadings?
     /// The app's status snapshot plus liveness, as `keepresso status --json`.
     public var readStatus: () -> StatusSnapshot?
     public var isPidAlive: (Int32) -> Bool
@@ -29,6 +33,8 @@ public struct MCPServer {
     public init(
         leaseClient: LeaseClient,
         wakeClient: WakeClient,
+        controlClient: ControlClient = .real(),
+        readSystem: @escaping () -> SystemReadings? = { SystemReadings.current() },
         readStatus: @escaping () -> StatusSnapshot? = { StatusFile.read() },
         isPidAlive: @escaping (Int32) -> Bool = { kill($0, 0) == 0 || errno == EPERM },
         wakeState: @escaping () -> SystemWakeState = { PMSetWakeScheduleReader().current() },
@@ -37,6 +43,8 @@ public struct MCPServer {
     ) {
         self.leaseClient = leaseClient
         self.wakeClient = wakeClient
+        self.controlClient = controlClient
+        self.readSystem = readSystem
         self.readStatus = readStatus
         self.isPidAlive = isPidAlive
         self.wakeState = wakeState
@@ -155,23 +163,44 @@ public struct MCPServer {
             return wakeClient.apply(oneShot: oneShot, repeatDays: days, repeatTime: time)
         case "clear_wake_schedule":
             return wakeClient.apply(oneShot: nil, repeatDays: nil, repeatTime: nil)
+        case "get_mode":
+            return controlClient.currentMode()
+        case "set_mode":
+            guard let mode = string("mode").flatMap({ KeepressoMode(rawValue: $0.lowercased()) }) else {
+                return argumentError("set_mode needs mode: manual or automatic")
+            }
+            return controlClient.setMode(mode)
+        case "start_keep_awake":
+            var minutes: Double?
+            if let raw = arguments["minutes"] {
+                // JSON booleans bridge to NSNumber too: refuse `true` as 1 minute.
+                guard CFGetTypeID(raw as CFTypeRef) != CFBooleanGetTypeID(),
+                      let value = (raw as? Double) ?? (raw as? Int).map(Double.init), value > 0,
+                      value <= AutomationControl.maxMinutes else {
+                    return argumentError("minutes must be a positive number")
+                }
+                minutes = value
+            }
+            return controlClient.start(minutes: minutes)
+        case "stop_keep_awake":
+            return controlClient.stop()
         default:
             return nil
         }
     }
 
     private func statusOutcome() -> LeaseOutcome {
-        struct Report: Codable {
-            var appRunning: Bool
-            var status: StatusSnapshot
-        }
         guard let snapshot = readStatus() else {
             let message = "no status recorded yet. Launch the Keepresso app once."
             struct Payload: Codable { var error: String }
             return LeaseOutcome(
                 exitCode: 2, json: AutomationJSON.encode(Payload(error: message)), human: message)
         }
-        let report = Report(appRunning: isPidAlive(snapshot.pid), status: snapshot)
+        let report = StatusReport(
+            appRunning: snapshot.pid > 1 && isPidAlive(snapshot.pid),
+            status: snapshot,
+            system: readSystem()
+        )
         return LeaseOutcome(exitCode: 0, json: encodeJSON(report), human: "")
     }
 
@@ -234,7 +263,7 @@ public struct MCPServer {
         ],
         [
             "name": "get_status",
-            "description": "Keepresso's session status: whether the Mac is being kept awake, trigger state, acknowledged lease ids, and whether the lease API is enabled.",
+            "description": "Keepresso's status: whether the Mac is being kept awake and what holds it (manual, automatic trigger rules, or leases), Manual or Automatic mode, safety pauses, what automation may do, acknowledged lease ids, plus live battery, thermal pressure, and display readings.",
             "inputSchema": ["type": "object", "properties": [String: Any]()],
         ],
         [
@@ -257,6 +286,37 @@ public struct MCPServer {
         [
             "name": "clear_wake_schedule",
             "description": "Clear Keepresso's wake schedule. Honored only while the same preference is enabled.",
+            "inputSchema": ["type": "object", "properties": [String: Any]()],
+        ],
+        [
+            "name": "get_mode",
+            "description": "Whether Keepresso is in Automatic mode (following the user's trigger rules) or Manual mode.",
+            "inputSchema": ["type": "object", "properties": [String: Any]()],
+        ],
+        [
+            "name": "set_mode",
+            "description": "Switch Keepresso between Automatic (follow the user's trigger rules) and Manual. Automatic needs trigger automation enabled. Never overrides a battery or thermal safety pause, and live leases keep holding. Works while the user allows apps and scripts to control Keepresso (the default).",
+            "inputSchema": [
+                "type": "object",
+                "properties": [
+                    "mode": ["type": "string", "enum": ["manual", "automatic"], "description": "The mode to switch to."],
+                ],
+                "required": ["mode"],
+            ],
+        ],
+        [
+            "name": "start_keep_awake",
+            "description": "Start a keep-awake session, which switches Keepresso to Manual. Prefer acquire_lease for a task with a known end. Refused during a battery or thermal safety pause, or when the user has turned off control by apps and scripts.",
+            "inputSchema": [
+                "type": "object",
+                "properties": [
+                    "minutes": ["type": "number", "description": "Session length; omit to keep awake until stopped."],
+                ],
+            ],
+        ],
+        [
+            "name": "stop_keep_awake",
+            "description": "Stop the keep-awake session so the Mac can sleep normally, switching Keepresso to Manual. Like the menu's Stop, this also ends live leases, so release your own lease instead when only your task is done. Honored while the user allows apps and scripts to control Keepresso.",
             "inputSchema": ["type": "object", "properties": [String: Any]()],
         ],
     ]

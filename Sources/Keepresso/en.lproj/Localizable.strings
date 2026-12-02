@@ -947,3 +947,5 @@
 "Password, approval, and setup problems always notify, since they explain something Keepresso needs from you." = "Password, approval, and setup problems always notify, since they explain something Keepresso needs from you.";
 "Notifications are turned off for Keepresso in System Settings." = "Notifications are turned off for Keepresso in System Settings.";
 "Banner style, sounds, and Focus are managed in System Settings." = "Banner style, sounds, and Focus are managed in System Settings.";
+"Allow apps and scripts to control Keepresso" = "Allow apps and scripts to control Keepresso";
+"Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work." = "Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work.";

@@ -10,6 +10,7 @@ public enum HookEvent: String, Codable, CaseIterable, Sendable {
     case thermalPaused
     case thermalStageChanged
     case agentWentIdle
+    case modeChanged
 
     /// A Preferences-row label.
     public var label: String {
@@ -22,6 +23,7 @@ public enum HookEvent: String, Codable, CaseIterable, Sendable {
         case .thermalPaused:        return L("Thermal pause")
         case .thermalStageChanged:  return L("Thermal stage changed")
         case .agentWentIdle:        return L("Agent went idle")
+        case .modeChanged:          return L("Mode changed")
         }
     }
 }

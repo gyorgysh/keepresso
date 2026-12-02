@@ -30,6 +30,15 @@ public enum CLIRequest: Equatable, Sendable {
     case compatHook(tool: CompatHooks.Tool, event: String)
     case lease(LeaseCommand)
     case wake(WakeCommand)
+    case mode(ModeCommand)
+
+    /// One `keepresso mode` operation.
+    public enum ModeCommand: Equatable, Sendable {
+        /// Print the current mode.
+        case show(json: Bool)
+        /// Switch mode and wait for the app's acknowledgment.
+        case set(KeepressoMode, json: Bool)
+    }
 
     /// One `keepresso wake` operation.
     public enum WakeCommand: Equatable, Sendable {
@@ -203,11 +212,30 @@ public enum CLIRequest: Equatable, Sendable {
             return .lease(try parseLease(Array(arguments.dropFirst())))
         case "wake":
             return .wake(try parseWake(Array(arguments.dropFirst())))
+        case "mode":
+            return .mode(try parseMode(Array(arguments.dropFirst())))
         default:
             guard first.hasPrefix("-") else {
                 throw CLIUsageError("unknown command '\(first)' (run 'keepresso help')")
             }
             return .hold(try parseHold(arguments))
+        }
+    }
+
+
+    private static func parseMode(_ arguments: [String]) throws -> ModeCommand {
+        let json = arguments.contains("--json")
+        let rest = arguments.filter { $0 != "--json" }
+        switch rest.count {
+        case 0:
+            return .show(json: json)
+        case 1:
+            guard let mode = KeepressoMode(rawValue: rest[0].lowercased()) else {
+                throw CLIUsageError("mode must be 'manual' or 'automatic'")
+            }
+            return .set(mode, json: json)
+        default:
+            throw CLIUsageError("'mode' takes one of manual or automatic, and --json")
         }
     }
 

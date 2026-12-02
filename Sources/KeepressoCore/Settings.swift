@@ -119,6 +119,11 @@ public struct KeepressoSettings: Codable, Equatable, Sendable {
     /// CLI and the MCP server. Off by default: unlike a lease, a wake
     /// schedule is a root-applied system change, so it stays opt-in.
     public var automationWakeControlEnabled: Bool
+    /// Whether apps and scripts may start, stop, and switch Keepresso between
+    /// Manual and Automatic: `keepresso://` URLs, the CLI, the MCP server,
+    /// and Shortcuts. On by default. The menu, widgets, and Control Center
+    /// are the user's own controls and never gated.
+    public var automationControlEnabled: Bool
     /// Raise the frontmost game's CPU priority through the administrator
     /// helper while playing, restoring it after (see
     /// ``GamePriorityController``). Off by default.
@@ -172,6 +177,7 @@ public struct KeepressoSettings: Codable, Equatable, Sendable {
         hasOnboarded: Bool = false,
         automationLeasesEnabled: Bool = true,
         automationWakeControlEnabled: Bool = false,
+        automationControlEnabled: Bool = true,
         gamePriorityBoost: Bool = false,
         controllerPokeWhileGaming: Bool = false
     ) {
@@ -218,6 +224,7 @@ public struct KeepressoSettings: Codable, Equatable, Sendable {
         self.hasOnboarded = hasOnboarded
         self.automationLeasesEnabled = automationLeasesEnabled
         self.automationWakeControlEnabled = automationWakeControlEnabled
+        self.automationControlEnabled = automationControlEnabled
         self.gamePriorityBoost = gamePriorityBoost
         self.controllerPokeWhileGaming = controllerPokeWhileGaming
     }
@@ -326,6 +333,7 @@ public struct KeepressoSettings: Codable, Equatable, Sendable {
         hasOnboarded = try c.decodeIfPresent(Bool.self, forKey: .hasOnboarded) ?? true
         automationLeasesEnabled = try c.decodeIfPresent(Bool.self, forKey: .automationLeasesEnabled) ?? true
         automationWakeControlEnabled = try c.decodeIfPresent(Bool.self, forKey: .automationWakeControlEnabled) ?? false
+        automationControlEnabled = try c.decodeIfPresent(Bool.self, forKey: .automationControlEnabled) ?? true
         gamePriorityBoost = try c.decodeIfPresent(Bool.self, forKey: .gamePriorityBoost) ?? false
         controllerPokeWhileGaming = try c.decodeIfPresent(Bool.self, forKey: .controllerPokeWhileGaming) ?? false
     }

@@ -273,3 +273,4 @@
 "Allow Location access to find Wi-Fi networks." = "Standortzugriff erlauben, um WLAN-Netzwerke zu finden.";
 "A network connection is already available." = "Eine Netzwerkverbindung ist bereits verfügbar.";
 "Turn on Wi-Fi to connect to the hotspot." = "WLAN einschalten, um den Hotspot zu verbinden.";
+"Mode changed" = "Modus gewechselt";

@@ -87,3 +87,12 @@ and `keepresso wake clear` change the system wake schedule and are honored
 only while the user has enabled "Allow automation to change the wake
 schedule" in Keepresso's Preferences. Exit 4 means it is disabled: ask the
 user to enable it, never try to work around it.
+
+## Mode and session control (only when the user asks)
+
+`keepresso mode` prints whether Keepresso is in Automatic (following the
+user's trigger rules) or Manual. `keepresso mode automatic` or
+`keepresso mode manual` (MCP: get_mode, set_mode) switches it. These change
+the user's own choice, so use them only when the user asks. For your own
+work, hold a lease instead. Exit 4 means the user turned off "Allow apps and
+scripts to control Keepresso": tell them, never work around it.
