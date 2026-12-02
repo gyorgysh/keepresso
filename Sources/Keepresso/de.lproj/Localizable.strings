@@ -663,7 +663,7 @@
 "A few basics" = "Ein paar Grundlagen";
 "Activation is controlled by triggers.\nEnd the automation leases before pausing." = "Die Aktivierung wird von Auslösern gesteuert.\nBeende die Automatisierungs-Leases, bevor du pausierst.";
 "Add app" = "App hinzufügen";
-"Add one in Claude Desktop (Routines ▸ New routine ▸ Local), Codex (Scheduled tasks ▸ Create), or tokenstat.ai (Automations), then refresh. Cloud routines run on the vendor's servers and need no wake." = "Füge eine in Claude Desktop hinzu (Routinen ▸ Neue Routine ▸ Lokal) in Codex (Geplante Aufgaben ▸ Erstellen) oder in tokenstat.ai (Automationen), dann aktualisiere. Cloud-Routinen laufen auf den Servern des Anbieters und brauchen kein Aufwecken.";
+"Add one in Claude Desktop (Routines ▸ New routine ▸ Local), Codex (Scheduled tasks ▸ Create), tokenstat.ai (Automations), or Hermes Agent (Scheduled jobs), then refresh. Cloud routines run on the vendor's servers and need no wake." = "Füge eine in Claude Desktop hinzu (Routinen ▸ Neue Routine ▸ Lokal) in Codex (Geplante Aufgaben ▸ Erstellen) in tokenstat.ai (Automationen) oder in Hermes Agent (Geplante Jobs), dann aktualisiere. Cloud-Routinen laufen auf den Servern des Anbieters und brauchen kein Aufwecken.";
 "An automation lease is waiting (safety pause)" = "Ein Automatisierungs-Lease wartet (Sicherheitspause)";
 "Awake for a scheduled run" = "Wach für einen geplanten Lauf";
 "Battery below %d%%, Keepresso sessions paused until plugged in" = "Akku unter %d%%, Keepresso-Sitzungen pausiert, bis er am Netzstrom ist";
@@ -708,7 +708,7 @@
 "Turn on a platform to wake for its runs. Left off, they stay listed but are never woken for." = "Schalte eine Plattform ein, um für ihre Läufe aufzuwecken. Bleibt sie aus, werden sie weiterhin aufgelistet, aber nie geweckt.";
 "Using the mic now" = "Nutzt gerade das Mikrofon";
 "Wake for scheduled AI runs" = "Für geplante KI-Läufe aufwecken";
-"Wake the Mac for local Claude Desktop, Codex, and tokenstat.ai tasks, then hold it awake while they run." = "Weckt den Mac für lokale Claude-Desktop-, Codex- und tokenstat.ai-Aufgaben auf und hält ihn wach, während sie laufen.";
+"Wake the Mac for local Claude Desktop, Codex, tokenstat.ai, and Hermes Agent tasks, then hold it awake while they run." = "Weckt den Mac für lokale Claude-Desktop-, Codex-, tokenstat.ai- und Hermes-Agent-Aufgaben auf und hält ihn wach, während sie laufen.";
 "Waking for scheduled AI runs needs the administrator helper, the same one closed-display mode and fan boost use. Install once, and macOS asks for approval in System Settings." = "Das Aufwecken für geplante KI-Läufe braucht den Administrator-Hilfsdienst, denselben, den der Modus bei geschlossenem Display und der Lüfter-Boost verwenden. Einmal installieren, dann bittet macOS in den Systemeinstellungen um Genehmigung.";
 "Welcome to Keepresso…" = "Willkommen bei Keepresso…";
 "When should it stay awake?" = "Wann soll er wach bleiben?";

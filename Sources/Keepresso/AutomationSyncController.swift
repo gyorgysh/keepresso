@@ -14,6 +14,7 @@ final class AutomationSyncController {
         ClaudeScheduledTasksReader.real(),
         CodexAutomationsReader.real(),
         TokenstatAutomationsReader.real(),
+        HermesCronJobsReader.real(),
     ]) {
         self.readers = readers
     }

@@ -9,9 +9,21 @@ import Foundation
 /// Pure and injectable, mirroring the rest of ``KeepressoCore``: times are
 /// resolved against a caller-supplied ``Calendar`` so tests pin a timezone
 /// instead of depending on the machine's. Cron is wall-clock local time, which
-/// is how Claude Desktop stores and shows it.
+/// is how Claude Desktop stores and shows it. A scheduler that pins its own
+/// zone (Hermes Agent does) passes it as `timeZone`, which then overrides the
+/// caller's calendar zone.
 public struct CronExpression: Equatable, Sendable {
+    /// How a restricted day-of-month and day-of-week combine. `.cron` follows
+    /// Vixie cron: any field starting with `*` (including `*/n`) counts as
+    /// unrestricted, so the other field alone decides. `.croniter` follows the
+    /// Python library Hermes Agent uses, which treats only a bare `*` as
+    /// unrestricted and ORs the fields otherwise.
+    public enum DayMatching: Sendable {
+        case cron, croniter
+    }
+
     private let clock: WallClockSchedule
+    private let timeZone: TimeZone?
     private let daysOfMonth: Set<Int>
     private let daysOfWeek: Set<Int>
     private let combineDaysByUnion: Bool
@@ -20,7 +32,7 @@ public struct CronExpression: Equatable, Sendable {
     /// codec doesn't speak (wrong field count, out-of-range value, names, or the
     /// non-schedule sentinels a "Manual" task carries), so the caller can simply
     /// skip an automation with no usable schedule.
-    public init?(_ text: String) {
+    public init?(_ text: String, timeZone: TimeZone? = nil, dayMatching: DayMatching = .cron) {
         let fields = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard fields.count == 5,
               let mins = Self.parseField(fields[0], min: 0, max: 59),
@@ -32,7 +44,11 @@ public struct CronExpression: Equatable, Sendable {
         clock = WallClockSchedule(months: mon, hours: hrs, minutes: mins)
         daysOfMonth = dom
         daysOfWeek = Set(dowRaw.map { $0 == 7 ? 0 : $0 })  // cron allows 0 and 7 for Sunday
-        combineDaysByUnion = !fields[2].hasPrefix("*") && !fields[4].hasPrefix("*")
+        switch dayMatching {
+        case .cron:     combineDaysByUnion = !fields[2].hasPrefix("*") && !fields[4].hasPrefix("*")
+        case .croniter: combineDaysByUnion = fields[2] != "*" && fields[4] != "*"
+        }
+        self.timeZone = timeZone
     }
 
     static func parseField(_ field: String, min: Int, max: Int) -> Set<Int>? {
@@ -72,8 +88,10 @@ public struct CronExpression: Equatable, Sendable {
     /// year horizon (an impossible expression such as Feb 30). Skips whole
     /// months, days, and hours that can't match so the search stays cheap even
     /// for sparse schedules.
-    public func next(after date: Date, calendar: Calendar) -> Date? {
-        clock.next(after: date, calendar: calendar) { _, day, weekday in
+    public func next(after date: Date, calendar inputCalendar: Calendar) -> Date? {
+        var calendar = inputCalendar
+        if let timeZone { calendar.timeZone = timeZone }
+        return clock.next(after: date, calendar: calendar) { _, day, weekday in
             let monthDayMatches = daysOfMonth.contains(day)
             let weekdayMatches = daysOfWeek.contains(weekday - 1)
             return combineDaysByUnion ? monthDayMatches || weekdayMatches : monthDayMatches && weekdayMatches

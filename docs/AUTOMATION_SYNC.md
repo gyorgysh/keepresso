@@ -10,7 +10,7 @@ There are two kinds of scheduled AI task, and only one needs a Mac that's awake:
 
 | | Where it runs | Needs the Mac awake? | Synced by Keepresso |
 | --- | --- | --- | --- |
-| **Local** (Claude Desktop local routine, Codex automation, tokenstat automation) | Your Mac | **Yes**, skipped if it sleeps through the time | **Yes** |
+| **Local** (Claude Desktop local routine, Codex automation, tokenstat automation, Hermes Agent cron job) | Your Mac | **Yes**, skipped if it sleeps through the time | **Yes** |
 | **Cloud** (Claude cloud routine, ChatGPT task) | The vendor's servers | No, runs with the lid shut | No |
 
 Cloud routines are neither listed nor woken for: waking the Mac wouldn't change
@@ -31,6 +31,7 @@ with the lid shut).
    - Claude Desktop: `~/Library/Application Support/Claude/claude-code-sessions/*/*/scheduled-tasks.json` (5-field cron).
    - Codex: `~/.codex/automations/*/automation.toml` (iCal RRULE).
    - tokenstat.ai: `~/Library/Application Support/ai.tokenstat.tokenstat/automations.json` (daily, weekdays, weekly, custom multi-day, interval; once is skipped).
+   - Hermes Agent: `~/.hermes/cron/jobs.json` and `~/.hermes/profiles/*/cron/jobs.json` (cron and interval; once is skipped). Cron runs in the job's time zone, else the profile's `timezone` setting, else the Mac's.
 2. It arms a firmware wake a few minutes before the next run (`pmset`, through
    the administrator helper), re-arming as runs fire.
 3. When the Mac wakes for a run, Keepresso holds a keep-awake session for a
@@ -57,6 +58,10 @@ evaluate, including `COUNT`, ordinal weekdays such as `-1FR`, and subminute runs
 - **tokenstat.ai:** create an automation in the tokenstat app with a Daily,
   Weekdays, Weekly, Custom, or Interval schedule. Once (run-on-demand) jobs
   are not woken for.
+- **Hermes Agent:** add a scheduled job in Hermes (the desktop app's
+  Scheduled jobs, or `hermes cron`) with a cron or interval schedule. Jobs from
+  every profile are listed, named profiles with the profile in brackets.
+  One-time jobs are not woken for.
 
 ## Let an agent hold the Mac awake for the whole run
 

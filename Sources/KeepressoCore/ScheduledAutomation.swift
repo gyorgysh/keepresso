@@ -1,7 +1,7 @@
 import Foundation
 
 /// A recurring local automation that a scheduler (Claude Desktop, Codex,
-/// tokenstat, ...) runs *on this Mac*, discovered so Keepresso can wake for it.
+/// tokenstat, Hermes Agent, ...) runs *on this Mac*, discovered so Keepresso can wake for it.
 /// Deliberately carries only what a wake needs: identity, a display name, its
 /// recurrence, and whether it is enabled. The task's prompt is never read or
 /// retained.
@@ -16,6 +16,7 @@ public struct ScheduledAutomation: Equatable, Sendable, Identifiable {
         case claudeDesktop = "claude"
         case codex
         case tokenstat
+        case hermes
 
         /// Human label for the source, for the "synced from" UI.
         public var label: String {
@@ -23,6 +24,7 @@ public struct ScheduledAutomation: Equatable, Sendable, Identifiable {
             case .claudeDesktop: return "Claude Desktop"
             case .codex:         return "Codex"
             case .tokenstat:     return "tokenstat.ai"
+            case .hermes:        return "Hermes Agent"
             }
         }
     }
@@ -54,7 +56,7 @@ public struct ScheduledAutomation: Equatable, Sendable, Identifiable {
 /// How an automation recurs. A common surface over the per-source schedule
 /// formats (Claude Desktop stores cron; Codex stores an iCal RRULE; tokenstat.ai
 /// stores once/interval/daily/weekdays/weekly/custom, with interval relative
-/// rather than wall-clock) so the wake planner treats every source the same.
+/// rather than wall-clock; Hermes Agent stores cron or a minute interval) so the wake planner treats every source the same.
 public enum Recurrence: Equatable, Sendable {
     case cron(CronExpression)
     case rrule(RecurrenceRule)

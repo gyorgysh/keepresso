@@ -663,7 +663,7 @@
 "A few basics" = "Néhány alapvető dolog";
 "Activation is controlled by triggers.\nEnd the automation leases before pausing." = "Az aktiválást a triggerek vezérlik.\nA szüneteltetés előtt zárja le az automatizálási bérleteket.";
 "Add app" = "Alkalmazás hozzáadása";
-"Add one in Claude Desktop (Routines ▸ New routine ▸ Local), Codex (Scheduled tasks ▸ Create), or tokenstat.ai (Automations), then refresh. Cloud routines run on the vendor's servers and need no wake." = "Adjon hozzá egyet a Claude Desktopban (Rutinok ▸ Új rutin ▸ Helyi) a Codexben (Ütemezett feladatok ▸ Létrehozás) vagy a tokenstat.ai-ban (Automatizálások), majd frissítsen. A felhőalapú rutinok a szolgáltató szerverein futnak, és nincs szükségük ébresztésre.";
+"Add one in Claude Desktop (Routines ▸ New routine ▸ Local), Codex (Scheduled tasks ▸ Create), tokenstat.ai (Automations), or Hermes Agent (Scheduled jobs), then refresh. Cloud routines run on the vendor's servers and need no wake." = "Adjon hozzá egyet a Claude Desktopban (Rutinok ▸ Új rutin ▸ Helyi) a Codexben (Ütemezett feladatok ▸ Létrehozás) a tokenstat.ai-ban (Automatizálások) vagy a Hermes Agentben (Ütemezett feladatok), majd frissítsen. A felhőalapú rutinok a szolgáltató szerverein futnak, és nincs szükségük ébresztésre.";
 "An automation lease is waiting (safety pause)" = "Egy automatizálási bérlet vár (biztonsági szünet)";
 "Awake for a scheduled run" = "Ébren egy ütemezett futtatásért";
 "Battery below %d%%, Keepresso sessions paused until plugged in" = "Az akkumulátor töltöttsége %d%% alá esett, a Keepresso munkamenetei szüneteltetve, amíg nincs csatlakoztatva tápra";
@@ -708,7 +708,7 @@
 "Turn on a platform to wake for its runs. Left off, they stay listed but are never woken for." = "Kapcsoljon be egy platformot, hogy ébredjen a futtatásaihoz. Kikapcsolva listázva maradnak, de sosem ébred fel értük a Mac.";
 "Using the mic now" = "Mikrofon most használatban";
 "Wake for scheduled AI runs" = "Ébresztés ütemezett AI-futtatásokhoz";
-"Wake the Mac for local Claude Desktop, Codex, and tokenstat.ai tasks, then hold it awake while they run." = "Ébressze fel a Macet a helyi Claude Desktop-, Codex- és tokenstat.ai-feladatokhoz, majd tartsa ébren, amíg futnak.";
+"Wake the Mac for local Claude Desktop, Codex, tokenstat.ai, and Hermes Agent tasks, then hold it awake while they run." = "Ébressze fel a Macet a helyi Claude Desktop-, Codex-, tokenstat.ai- és Hermes Agent-feladatokhoz, majd tartsa ébren, amíg futnak.";
 "Waking for scheduled AI runs needs the administrator helper, the same one closed-display mode and fan boost use. Install once, and macOS asks for approval in System Settings." = "Az ütemezett AI-futtatásokhoz szükséges ébresztéshez a rendszergazdai segéd kell, ugyanaz, mint a csukott kijelzőhöz és a ventilátor-erősítéshez. Egyszer telepítse, és a macOS a Rendszerbeállításokban kér jóváhagyást.";
 "Welcome to Keepresso…" = "Üdvözli a Keepresso…";
 "When should it stay awake?" = "Mikor maradjon ébren?";

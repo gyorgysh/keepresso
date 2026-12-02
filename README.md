@@ -89,7 +89,7 @@ It lives quietly in the menu bar, no Dock icon, no clutter.
   where it runs. OMP loads Keepresso's extension the next time it starts.
 - ⏰ **Wake for scheduled AI runs.** Keepresso reads the recurring tasks your
   local AI tools schedule (Claude Desktop routines, Codex automations,
-  tokenstat.ai), wakes the
+  tokenstat.ai, Hermes Agent cron jobs), wakes the
   Mac a few minutes before each run, and holds it awake long enough to finish,
   even with the lid shut. It reads only the schedule and name, never the prompt,
   ignores cloud routines (those run on the vendor's servers, no wake needed), and

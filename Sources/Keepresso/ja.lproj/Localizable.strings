@@ -663,7 +663,7 @@
 "A few basics" = "いくつかの基本";
 "Activation is controlled by triggers.\nEnd the automation leases before pausing." = "有効化はトリガーによって制御されます。\n一時停止する前に自動化リースを終了してください。";
 "Add app" = "App を追加";
-"Add one in Claude Desktop (Routines ▸ New routine ▸ Local), Codex (Scheduled tasks ▸ Create), or tokenstat.ai (Automations), then refresh. Cloud routines run on the vendor's servers and need no wake." = "Claude Desktop（ルーティン ▸ 新規ルーティン ▸ ローカル）、Codex（スケジュール済みタスク ▸ 作成）、または tokenstat.ai（Automations）で追加してから、更新してください。クラウドルーティンはベンダーのサーバー上で実行されるため、起床は不要です。";
+"Add one in Claude Desktop (Routines ▸ New routine ▸ Local), Codex (Scheduled tasks ▸ Create), tokenstat.ai (Automations), or Hermes Agent (Scheduled jobs), then refresh. Cloud routines run on the vendor's servers and need no wake." = "Claude Desktop（ルーティン ▸ 新規ルーティン ▸ ローカル）、Codex（スケジュール済みタスク ▸ 作成）、tokenstat.ai（Automations）、または Hermes Agent（スケジュール済みジョブ）で追加してから、更新してください。クラウドルーティンはベンダーのサーバー上で実行されるため、起床は不要です。";
 "An automation lease is waiting (safety pause)" = "自動化リースが待機中です（安全のための一時停止）";
 "Awake for a scheduled run" = "スケジュール実行のためスリープ防止中";
 "Battery below %d%%, Keepresso sessions paused until plugged in" = "バッテリーが %d%% 未満のため、電源に接続するまで Keepresso のセッションは一時停止します";
@@ -708,7 +708,7 @@
 "Turn on a platform to wake for its runs. Left off, they stay listed but are never woken for." = "そのプラットフォームの実行のために起床するには、オンにしてください。オフのままだと、一覧には表示されますが、起床の対象にはなりません。";
 "Using the mic now" = "今マイクを使用中";
 "Wake for scheduled AI runs" = "スケジュールされた AI 実行のために起床";
-"Wake the Mac for local Claude Desktop, Codex, and tokenstat.ai tasks, then hold it awake while they run." = "ローカルの Claude Desktop、Codex、tokenstat.ai のタスクのために Mac を起床させ、実行中はスリープを防止し続けます。";
+"Wake the Mac for local Claude Desktop, Codex, tokenstat.ai, and Hermes Agent tasks, then hold it awake while they run." = "ローカルの Claude Desktop、Codex、tokenstat.ai、Hermes Agent のタスクのために Mac を起床させ、実行中はスリープを防止し続けます。";
 "Waking for scheduled AI runs needs the administrator helper, the same one closed-display mode and fan boost use. Install once, and macOS asks for approval in System Settings." = "スケジュールされた AI 実行のための起床には、クラムシェルモードやファンブーストと同じ管理者ヘルパーが必要です。一度インストールすれば、macOS がシステム設定で承認を求めます。";
 "Welcome to Keepresso…" = "Keepresso へようこそ…";
 "When should it stay awake?" = "いつスリープを防止しますか？";

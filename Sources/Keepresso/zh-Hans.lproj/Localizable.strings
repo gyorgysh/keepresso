@@ -663,7 +663,7 @@
 "A few basics" = "几项基础设置";
 "Activation is controlled by triggers.\nEnd the automation leases before pausing." = "启用由触发条件控制。\n暂停前请先结束自动化租约。";
 "Add app" = "添加 App";
-"Add one in Claude Desktop (Routines ▸ New routine ▸ Local), Codex (Scheduled tasks ▸ Create), or tokenstat.ai (Automations), then refresh. Cloud routines run on the vendor's servers and need no wake." = "在 Claude Desktop（例行任务 ▸ 新建例行任务 ▸ 本地）、Codex（计划任务 ▸ 创建）或 tokenstat.ai（自动化）中添加一个，然后刷新。云端例行任务在供应商的服务器上运行，无需唤醒。";
+"Add one in Claude Desktop (Routines ▸ New routine ▸ Local), Codex (Scheduled tasks ▸ Create), tokenstat.ai (Automations), or Hermes Agent (Scheduled jobs), then refresh. Cloud routines run on the vendor's servers and need no wake." = "在 Claude Desktop（例行任务 ▸ 新建例行任务 ▸ 本地）、Codex（计划任务 ▸ 创建）、tokenstat.ai（自动化）或 Hermes Agent（计划作业）中添加一个，然后刷新。云端例行任务在供应商的服务器上运行，无需唤醒。";
 "An automation lease is waiting (safety pause)" = "有一个自动化租约正在等待（安全暂停）";
 "Awake for a scheduled run" = "为计划运行保持唤醒";
 "Battery below %d%%, Keepresso sessions paused until plugged in" = "电量低于 %d%%，Keepresso 会话已暂停，直到接通电源";
@@ -708,7 +708,7 @@
 "Turn on a platform to wake for its runs. Left off, they stay listed but are never woken for." = "打开某个平台即可为其运行唤醒。保持关闭时，它们仍会列出，但永远不会被唤醒。";
 "Using the mic now" = "正在使用麦克风";
 "Wake for scheduled AI runs" = "为计划 AI 运行而唤醒";
-"Wake the Mac for local Claude Desktop, Codex, and tokenstat.ai tasks, then hold it awake while they run." = "为本地 Claude Desktop、Codex 和 tokenstat.ai 任务唤醒 Mac，并在其运行期间保持唤醒。";
+"Wake the Mac for local Claude Desktop, Codex, tokenstat.ai, and Hermes Agent tasks, then hold it awake while they run." = "为本地 Claude Desktop、Codex、tokenstat.ai 和 Hermes Agent 任务唤醒 Mac，并在其运行期间保持唤醒。";
 "Waking for scheduled AI runs needs the administrator helper, the same one closed-display mode and fan boost use. Install once, and macOS asks for approval in System Settings." = "为计划 AI 运行而唤醒需要管理员助理，与合盖模式和风扇提速使用的是同一个。安装一次后，macOS 会在系统设置中请求批准。";
 "Welcome to Keepresso…" = "欢迎使用 Keepresso…";
 "When should it stay awake?" = "它应该在什么时候保持唤醒？";
