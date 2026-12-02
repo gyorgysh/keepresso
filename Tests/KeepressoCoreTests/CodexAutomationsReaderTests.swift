@@ -58,6 +58,25 @@ updated_at = 1784889527597
     #expect(reader(cloud).automations().isEmpty)
 }
 
+@Test func codexMonthlyWakePlanIncludesTheLastDayOfTheMonth() {
+    let toml = """
+    id = "monthly-repro"
+    kind = "heartbeat"
+    status = "ACTIVE"
+    rrule = "FREQ=MONTHLY;BYMONTHDAY=6,8,-1;BYHOUR=17;BYMINUTE=0;BYSECOND=0"
+    """
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "Europe/Zurich")!
+    let plan = AutomationWakePlan.upcomingOccurrences(
+        reader(toml).automations(), after: at(2026, 12, 8, 18, 0, cal),
+        within: 90 * 86400, leadTime: 300, calendar: cal
+    )
+    #expect(plan.map(\.runTime) == [
+        at(2026, 12, 31, 17, 0, cal), at(2027, 1, 6, 17, 0, cal), at(2027, 1, 8, 17, 0, cal)
+    ])
+    #expect(plan.first?.wakeTime == at(2026, 12, 31, 16, 55, cal))
+}
+
 @Test func codexReaderMarksPausedAutomationsDisabled() {
     let paused = """
     id = "audit"
@@ -89,4 +108,25 @@ updated_at = 1784889527597
     #expect(fields["rrule"] == "RRULE:FREQ=WEEKLY;BYHOUR=16;BYMINUTE=0;BYDAY=FR")
     #expect(fields["target"] == nil)
     #expect(fields["cwds"] == nil)
+}
+
+@Test func codexReaderUsesTheExplicitStartForBiweeklyRuns() throws {
+    let toml = #"""
+    id = "biweekly"
+    rrule = "DTSTART;TZID=Europe/Zurich:20261016T090000\nRRULE:FREQ=WEEKLY;INTERVAL=2"
+    """#
+    let cal = utc()
+    let automation = try #require(reader(toml).automations().first)
+    #expect(automation.recurrence.nextOccurrences(after: at(2026, 10, 1, 0, 0, cal), count: 3, calendar: cal) == [
+        at(2026, 10, 16, 7, 0, cal), at(2026, 10, 30, 8, 0, cal), at(2026, 11, 13, 8, 0, cal)
+    ])
+}
+
+@Test func codexReaderKeepsOtherSchedulesWhenOneRuleIsUnsupported() {
+    let bad = """
+    id = "unanchored"
+    rrule = "FREQ=WEEKLY;BYDAY=FR;INTERVAL=2"
+    created_at = 1784889527597
+    """
+    #expect(reader(bad, weeklyReviewTOML).automations().map(\.key) == ["weekly-review"])
 }

@@ -52,7 +52,12 @@ public struct CodexAutomationsReader: LocalAutomationReading {
             var value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
             if value.hasPrefix("{") || value.hasPrefix("[") { continue }
             if value.hasPrefix("\"") && value.hasSuffix("\"") && value.count >= 2 {
-                value = String(value.dropFirst().dropLast())
+                if key == "rrule" {
+                    guard let rule = try? JSONDecoder().decode(String.self, from: Data(value.utf8)) else { continue }
+                    value = rule
+                } else {
+                    value = String(value.dropFirst().dropLast())
+                }
             }
             fields[key] = value
         }

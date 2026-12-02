@@ -41,6 +41,13 @@ with the lid shut).
 Installing the wake needs the administrator helper (Preferences ▸ General), the
 same as the manual scheduled-wake feature.
 
+Codex wake planning supports hourly, daily, weekly, and monthly rules, including
+month-end days such as `BYMONTHDAY=-1`, month filters, and inclusive `UNTIL`
+dates. An interval greater than one, a weekly rule with no weekday, or a monthly
+rule with no day selection needs an explicit `DTSTART` to determine which dates
+to wake for. Keepresso skips rules missing that start and rules it cannot
+evaluate, including `COUNT`, ordinal weekdays such as `-1FR`, and subminute runs.
+
 ## Creating a local task to sync
 
 - **Claude Desktop:** open **Routines ▸ New routine ▸ Local**, give it a

@@ -11,20 +11,17 @@ import Foundation
 /// instead of depending on the machine's. Cron is wall-clock local time, which
 /// is how Claude Desktop stores and shows it.
 public struct CronExpression: Equatable, Sendable {
-    private let minutes: Set<Int>
-    private let hours: Set<Int>
+    private let clock: WallClockSchedule
     private let daysOfMonth: Set<Int>
-    private let months: Set<Int>
     private let daysOfWeek: Set<Int>
-    private let domRestricted: Bool
-    private let dowRestricted: Bool
+    private let combineDaysByUnion: Bool
 
     /// Parse a standard 5-field expression. Returns `nil` for anything this
     /// codec doesn't speak (wrong field count, out-of-range value, names, or the
     /// non-schedule sentinels a "Manual" task carries), so the caller can simply
     /// skip an automation with no usable schedule.
     public init?(_ text: String) {
-        let fields = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        let fields = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard fields.count == 5,
               let mins = Self.parseField(fields[0], min: 0, max: 59),
               let hrs = Self.parseField(fields[1], min: 0, max: 23),
@@ -32,20 +29,17 @@ public struct CronExpression: Equatable, Sendable {
               let mon = Self.parseField(fields[3], min: 1, max: 12),
               let dowRaw = Self.parseField(fields[4], min: 0, max: 7)
         else { return nil }
-        minutes = mins
-        hours = hrs
+        clock = WallClockSchedule(months: mon, hours: hrs, minutes: mins)
         daysOfMonth = dom
-        months = mon
         daysOfWeek = Set(dowRaw.map { $0 == 7 ? 0 : $0 })  // cron allows 0 and 7 for Sunday
-        domRestricted = fields[2] != "*"
-        dowRestricted = fields[4] != "*"
+        combineDaysByUnion = !fields[2].hasPrefix("*") && !fields[4].hasPrefix("*")
     }
 
     static func parseField(_ field: String, min: Int, max: Int) -> Set<Int>? {
         var result = Set<Int>()
-        for part in field.split(separator: ",") {
-            let stepSplit = part.split(separator: "/", maxSplits: 1).map(String.init)
-            let base = stepSplit[0]
+        for part in field.split(separator: ",", omittingEmptySubsequences: false) {
+            let stepSplit = part.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let base = stepSplit.first, !base.isEmpty else { return nil }
             var step = 1
             if stepSplit.count == 2 {
                 guard let s = Int(stepSplit[1]), s > 0 else { return nil }
@@ -65,7 +59,11 @@ public struct CronExpression: Equatable, Sendable {
             }
             guard lo >= min, hi <= max, lo <= hi else { return nil }
             var v = lo
-            while v <= hi { result.insert(v); v += step }
+            while true {
+                result.insert(v)
+                guard step <= hi - v else { break }
+                v += step
+            }
         }
         return result.isEmpty ? nil : result
     }
@@ -75,30 +73,11 @@ public struct CronExpression: Equatable, Sendable {
     /// months, days, and hours that can't match so the search stays cheap even
     /// for sparse schedules.
     public func next(after date: Date, calendar: Calendar) -> Date? {
-        let unit: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
-        guard let truncated = calendar.date(from: calendar.dateComponents(unit, from: date)) else { return nil }
-        var candidate = truncated.addingTimeInterval(60)
-        let horizon = calendar.date(byAdding: .year, value: 5, to: truncated) ?? truncated.addingTimeInterval(5 * 366 * 86400)
-
-        while candidate <= horizon {
-            let c = calendar.dateComponents([.month, .day, .hour, .minute, .weekday], from: candidate)
-            guard let month = c.month, let day = c.day, let hour = c.hour,
-                  let minute = c.minute, let weekday = c.weekday else { return nil }
-            if !months.contains(month) {
-                candidate = startOfNextMonth(candidate, calendar: calendar); continue
-            }
-            if !dayMatches(day: day, weekday: weekday) {
-                candidate = startOfNextDay(candidate, calendar: calendar); continue
-            }
-            if !hours.contains(hour) {
-                candidate = startOfNextHour(candidate, calendar: calendar); continue
-            }
-            if !minutes.contains(minute) {
-                candidate = candidate.addingTimeInterval(60); continue
-            }
-            return candidate
+        clock.next(after: date, calendar: calendar) { _, day, weekday in
+            let monthDayMatches = daysOfMonth.contains(day)
+            let weekdayMatches = daysOfWeek.contains(weekday - 1)
+            return combineDaysByUnion ? monthDayMatches || weekdayMatches : monthDayMatches && weekdayMatches
         }
-        return nil
     }
 
     /// The next `count` run times after `date`, in order.
@@ -111,31 +90,5 @@ public struct CronExpression: Equatable, Sendable {
             cursor = n
         }
         return result
-    }
-
-    private func dayMatches(day: Int, weekday: Int) -> Bool {
-        let cronDow = weekday - 1  // Calendar 1...7 (Sun...Sat) -> cron 0...6
-        let domMatch = daysOfMonth.contains(day)
-        let dowMatch = daysOfWeek.contains(cronDow)
-        switch (domRestricted, dowRestricted) {
-        case (true, true):   return domMatch || dowMatch
-        case (true, false):  return domMatch
-        case (false, true):  return dowMatch
-        case (false, false): return true
-        }
-    }
-
-    private func startOfNextHour(_ date: Date, calendar: Calendar) -> Date {
-        let base = calendar.date(from: calendar.dateComponents([.year, .month, .day, .hour], from: date)) ?? date
-        return calendar.date(byAdding: .hour, value: 1, to: base) ?? date.addingTimeInterval(3600)
-    }
-
-    private func startOfNextDay(_ date: Date, calendar: Calendar) -> Date {
-        calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) ?? date.addingTimeInterval(86400)
-    }
-
-    private func startOfNextMonth(_ date: Date, calendar: Calendar) -> Date {
-        let base = calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date
-        return calendar.date(byAdding: .month, value: 1, to: base) ?? date.addingTimeInterval(31 * 86400)
     }
 }
