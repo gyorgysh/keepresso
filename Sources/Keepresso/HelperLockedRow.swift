@@ -11,27 +11,26 @@ struct HelperLockedRow: View {
     let context: Context
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label {
-                Text(statusText)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: statusSymbol)
-                    .foregroundStyle(statusSymbolColor)
-            }
+        HStack(alignment: .center, spacing: SettingLabel.spacing) {
+            SettingIcon(systemName: statusSymbol, tint: statusSymbolColor)
+            Text(statusText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
             if showsInstallButton {
                 Button("Install Helper…") { model.installHelper() }
             } else if model.helper.awaitingApproval {
                 Button("Open Login Items") { model.helper.openApprovalSettings() }
             }
-            if let error = model.helper.lastError {
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let error = model.helper.lastError {
+            SettingNote {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
                     .foregroundStyle(.orange)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var showsInstallButton: Bool {
@@ -41,7 +40,7 @@ struct HelperLockedRow: View {
     private var statusSymbol: String {
         if model.helper.awaitingApproval { return "hourglass" }
         if model.helper.daemonOutdated { return "arrow.triangle.2.circlepath" }
-        return "lock"
+        return "lock.fill"
     }
 
     private var statusSymbolColor: Color {

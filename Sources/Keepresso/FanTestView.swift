@@ -5,21 +5,19 @@ struct ThermalHelperLockedRow: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .center, spacing: SettingLabel.spacing) {
             if model.helper.awaitingApproval {
-                Image(systemName: "hourglass")
-                    .foregroundStyle(.orange)
-                    .accessibilityHidden(true)
+                SettingIcon(systemName: "hourglass", tint: .orange)
                 Text("One step left, in System Settings: allow Keepresso under Login Items, and these unlock by themselves.")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Open Login Items") { model.helper.openApprovalSettings() }
             } else {
-                Image(systemName: "lock")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+                SettingIcon(systemName: "lock.fill", tint: .secondary)
                 Text(verbatim: lockedText)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
@@ -27,9 +25,10 @@ struct ThermalHelperLockedRow: View {
             }
         }
         if let error = model.helper.lastError {
-            Label(error, systemImage: "exclamationmark.triangle")
-                .font(.caption)
-                .foregroundStyle(.orange)
+            SettingNote {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
         }
     }
 
@@ -44,17 +43,20 @@ struct FanTestRows: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .center, spacing: SettingLabel.spacing) {
+            Color.clear.frame(width: SettingLabel.iconSize, height: 1)
             switch model.fanDryRun.phase {
             case .running(let percent):
                 ProgressView()
                     .controlSize(.small)
                 Text(runningLabel(percent))
+                    .font(.caption)
                 Spacer(minLength: 8)
                 Button("Stop") { model.fanDryRun.cancel() }
             default:
                 Text(verbatim: gateText)
-                    .foregroundStyle(model.fanTestGate == .ready ? .primary : .secondary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Test Fans") { model.fanDryRun.start() }
@@ -64,11 +66,14 @@ struct FanTestRows: View {
         }
         switch model.fanDryRun.phase {
         case .finished(let report):
-            verdictRows(report)
+            SettingNote {
+                verdictRows(report)
+            }
         case .cancelled:
-            Label(L("Test stopped. Fan control is back with the system."), systemImage: "info.circle")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            SettingNote {
+                Label(L("Test stopped. Fan control is back with the system."), systemImage: "info.circle")
+                    .foregroundStyle(.secondary)
+            }
         default:
             EmptyView()
         }

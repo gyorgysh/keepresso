@@ -137,7 +137,7 @@ private struct SectionTab: View {
     var body: some View {
         Button(action: select) {
             Text(LocalizedStringKey(section.rawValue))
-                .font(.system(size: size))
+                .font(.system(size: size, weight: isSelected ? .medium : .regular))
                 .lineLimit(1)
                 .minimumScaleFactor(minimumScale)
                 .foregroundStyle(isSelected ? AnyShapeStyle(Color.keepressoBrew) : AnyShapeStyle(.secondary))
@@ -168,7 +168,7 @@ private struct ActivityTab: View {
             Section {
                 let relevant = assertions.filter { $0.effect != nil }
                 if relevant.isEmpty {
-                    Text("Nothing is holding the Mac awake right now.")
+                    SettingLabel("Nothing is holding the Mac awake right now.", icon: "moon.zzz", tint: .secondary)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(relevant) { assertion in
@@ -176,21 +176,20 @@ private struct ActivityTab: View {
                     }
                 }
             } header: {
-                Text("Keeping the Mac awake now")
+                SettingsHeader("Keeping the Mac awake now")
             } footer: {
-                Text("Every app's live power assertions, not just Keepresso's, the same data pmset -g assertions prints.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                sectionFooter("Every app's live power assertions, not just Keepresso's, the same data pmset -g assertions prints.")
             }
 
             Section {
                 let stats = model.awakeStats
                 if stats.totalHeldSeconds < 1 {
-                    Text("No held-awake time in the last week.")
+                    SettingLabel("No held-awake time in the last week.", icon: "calendar", tint: .secondary)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(stats.days.filter { $0.heldSeconds >= 1 }) { day in
-                        HStack {
+                        HStack(spacing: SettingLabel.spacing) {
+                            SettingIcon(systemName: "calendar")
                             Text(day.dayStart, format: .dateTime.month(.abbreviated).day())
                                 .font(.callout)
                             Spacer()
@@ -204,7 +203,8 @@ private struct ActivityTab: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    HStack {
+                    HStack(spacing: SettingLabel.spacing) {
+                        SettingIcon(systemName: "clock.fill")
                         Text("Total")
                             .font(.callout.weight(.medium))
                         Spacer()
@@ -213,17 +213,15 @@ private struct ActivityTab: View {
                     }
                 }
             } header: {
-                Text("Awake this week")
+                SettingsHeader("Awake this week")
             } footer: {
-                Text("How long Keepresso held the Mac awake each day, from the decision log. Battery drop is shown when both ends of a session had a reading.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                sectionFooter("How long Keepresso held the Mac awake each day, from the decision log. Battery drop is shown when both ends of a session had a reading.")
             }
 
             Section {
                 let events = model.session.log.events
                 if events.isEmpty {
-                    Text("No session activity yet.")
+                    SettingLabel("No session activity yet.", icon: "clock.arrow.circlepath", tint: .secondary)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(events.reversed()) { event in
@@ -231,15 +229,12 @@ private struct ActivityTab: View {
                     }
                 }
             } header: {
-                Text("Keepresso decisions")
+                SettingsHeader("Keepresso decisions")
             } footer: {
-                Text("Why each session started or stopped, newest first. Saved on disk and restored after a relaunch.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                sectionFooter("Why each session started or stopped, newest first. Saved on disk and restored after a relaunch.")
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .settingsForm()
         .onAppear {
             assertions = model.currentAssertions()
             model.refreshAwakeStats()
@@ -259,36 +254,42 @@ private struct ActivityTab: View {
     }
 
     private func assertionRow(_ assertion: PowerAssertionInfo) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
+        let isKeepresso = assertion.processName == "Keepresso"
+        return HStack(spacing: SettingLabel.spacing) {
+            SettingIcon(
+                systemName: isKeepresso ? "cup.and.saucer.fill" : "bolt.fill",
+                tint: isKeepresso ? .keepressoBrew : .secondary
+            )
+            VStack(alignment: .leading, spacing: 2) {
                 Text(assertion.processName)
                     .font(.callout.weight(.medium))
-                Spacer()
-                Text(assertion.effect ?? assertion.type)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !assertion.name.isEmpty {
+                    Text(assertion.name)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
-            if !assertion.name.isEmpty {
-                Text(assertion.name)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            Spacer(minLength: 8)
+            Text(assertion.effect ?? assertion.type)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 1)
     }
 
     private func eventRow(_ event: SessionEvent) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: event.began ? "play.circle.fill" : "stop.circle")
-                .foregroundStyle(event.began ? Color.keepressoBrew : Color.secondary)
-                .font(.caption)
+        HStack(spacing: SettingLabel.spacing) {
+            SettingIcon(
+                systemName: event.began ? "play.fill" : "stop.fill",
+                tint: event.began ? .keepressoBrew : .secondary
+            )
             Text(event.reason)
                 .font(.callout)
                 .lineLimit(2)
                 .truncationMode(.tail)
-            Spacer()
+            Spacer(minLength: 8)
             Text(event.date, format: .dateTime.hour().minute().second())
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -328,69 +329,87 @@ private struct GeneralTab: View {
     var body: some View {
         Form {
             Section {
-                Button { updater.checkForUpdates() } label: {
-                    Text(updater.updateAvailable ? L("Update available…") : L("Check for Updates…"))
+                SettingRow("Updates", icon: "arrow.down.circle") {
+                    Button { updater.checkForUpdates() } label: {
+                        Text(updater.updateAvailable ? L("Update available…") : L("Check for Updates…"))
+                    }
+                    .disabled(!updater.canCheckForUpdates)
                 }
-                .disabled(!updater.canCheckForUpdates)
             } header: {
-                Text("Updates")
+                SettingsHeader("Updates")
             }
 
             Section {
-                Toggle("Prevent display sleep", isOn: optionBinding(\.preventDisplaySleep))
+                SettingToggle("Prevent display sleep", isOn: optionBinding(\.preventDisplaySleep), icon: "display")
                 if session.options.preventDisplaySleep && model.brightnessSupported {
-                    Toggle("Dim the display when idle", isOn: dimBinding)
-                        .help("Instead of holding the screen at full brightness, lower it to its dimmest after a few minutes with no input, then bring it back the moment you return. The display stays awake, just dark: kinder to the panel and the battery on long overnight sessions.")
+                    SettingToggle(
+                        "Dim the display when idle",
+                        isOn: dimBinding,
+                        info: L("Instead of holding the screen at full brightness, lower it to its dimmest after a few minutes with no input, then bring it back the moment you return. The display stays awake, just dark: kinder to the panel and the battery on long overnight sessions."),
+                        indented: true
+                    )
                 }
-                Toggle("Prevent system sleep", isOn: optionBinding(\.preventSystemSleep))
+                SettingToggle("Prevent system sleep", isOn: optionBinding(\.preventSystemSleep), icon: "powersleep")
             } header: {
-                sectionHeader("Keep awake", info: L("Two independent switches. Preventing system sleep keeps the Mac itself running: work finishes, downloads complete, and it stays reachable over the network, while the screen is still free to turn off. Preventing display sleep also keeps the screen lit, which is what you want for a dashboard or a video, and what drains a battery fastest. Most setups want system sleep prevented and display sleep left alone."))
+                SettingsHeader("Keep awake", info: L("Two independent switches. Preventing system sleep keeps the Mac itself running: work finishes, downloads complete, and it stays reachable over the network, while the screen is still free to turn off. Preventing display sleep also keeps the screen lit, which is what you want for a dashboard or a video, and what drains a battery fastest. Most setups want system sleep prevented and display sleep left alone."))
             }
             Section {
-                Toggle("Launch at login", isOn: Binding(
+                SettingToggle("Launch at login", isOn: Binding(
                     get: { launchAtLogin },
                     set: { newValue in
                         LoginItem.setEnabled(newValue)
                         launchAtLogin = LoginItem.isEnabled
                     }
-                ))
-                Toggle("Start keep-awake on launch", isOn: Binding(
-                    get: { model.startOnLaunch },
-                    set: { model.startOnLaunch = $0 }
-                ))
+                ), icon: "power")
+                SettingToggle(
+                    "Start keep-awake on launch",
+                    isOn: Binding(
+                        get: { model.startOnLaunch },
+                        set: { model.startOnLaunch = $0 }
+                    ),
+                    icon: "play.circle",
+                    subtitle: "Starts a session as soon as Keepresso launches."
+                )
             } header: {
-                sectionHeader("Startup", info: L("\u{201C}Launch at login\u{201D} starts Keepresso itself when you log in, so the cup is always in the menu bar. \u{201C}Start keep-awake on launch\u{201D} goes further and begins a session right away, using the default duration, for an always-on Mac that shouldn't need a rule to stay up. It's ignored while triggers are controlling activation, since your conditions decide then."))
-            } footer: {
-                sectionFooter("Starts a session as soon as Keepresso launches.")
+                SettingsHeader("Startup", info: L("\u{201C}Launch at login\u{201D} starts Keepresso itself when you log in, so the cup is always in the menu bar. \u{201C}Start keep-awake on launch\u{201D} goes further and begins a session right away, using the default duration, for an always-on Mac that shouldn't need a rule to stay up. It's ignored while triggers are controlling activation, since your conditions decide then."))
             }
             Section {
-                LabeledContent("Toggle shortcut") {
+                SettingRow(
+                    "Toggle shortcut",
+                    icon: "command",
+                    subtitle: "Starts or stops keep-awake from any app."
+                ) {
                     ShortcutRecorder(shortcut: Binding(
                         get: { model.hotKey },
                         set: { model.hotKey = $0 }
                     ))
                 }
             } header: {
-                sectionHeader("Global shortcut", info: L("System-wide, so it starts or stops keep-awake whatever app you're in. It needs at least one modifier key (Command, Option, Control, or Shift) so it can't fire while you're typing. Recording it asks for no Accessibility or Input Monitoring permission."))
-            } footer: {
-                sectionFooter("Starts or stops keep-awake from any app.")
+                SettingsHeader("Global shortcut", info: L("System-wide, so it starts or stops keep-awake whatever app you're in. It needs at least one modifier key (Command, Option, Control, or Shift) so it can't fire while you're typing. Recording it asks for no Accessibility or Input Monitoring permission."))
             }
             Section {
-                Picker("App language", selection: Binding(
-                    get: { AppLanguage.current },
-                    set: { switchLanguage(to: $0) }
-                )) {
+                SettingPicker(
+                    "App language",
+                    selection: Binding(
+                        get: { AppLanguage.current },
+                        set: { switchLanguage(to: $0) }
+                    ),
+                    icon: "globe",
+                    subtitle: "Keepresso follows your system language by default."
+                ) {
                     ForEach(AppLanguage.allCases) { language in
                         Text(language.label).tag(language)
                     }
                 }
             } header: {
-                sectionHeader("Language", info: L("Fifteen languages are available. Changing this relaunches Keepresso, so the menu, every window, and notifications all switch together instead of drifting apart. Set it back to \u{201C}Follow System\u{201D} to follow your Mac's language again."))
-            } footer: {
-                sectionFooter("Keepresso follows your system language by default.")
+                SettingsHeader("Language", info: L("Fifteen languages are available. Changing this relaunches Keepresso, so the menu, every window, and notifications all switch together instead of drifting apart. Set it back to \u{201C}Follow System\u{201D} to follow your Mac's language again."))
             }
             Section {
-                LabeledContent("See-through") {
+                SettingRow(
+                    "See-through",
+                    icon: "circle.lefthalf.filled",
+                    subtitle: "The menu-bar dropdown's glass, from frosty to clear Liquid Glass."
+                ) {
                     HStack(spacing: 8) {
                         Image(systemName: "snowflake")
                             .foregroundStyle(.secondary)
@@ -403,7 +422,7 @@ private struct GeneralTab: View {
                             in: 0...100,
                             step: 5
                         )
-                        .frame(width: 180)
+                        .frame(width: 160)
                         .accessibilityLabel(L("Window transparency"))
                         Image(systemName: "circle.dotted")
                             .foregroundStyle(.secondary)
@@ -415,33 +434,40 @@ private struct GeneralTab: View {
                     }
                 }
             } header: {
-                sectionHeader("Appearance", info: L("How see-through the menu-bar dropdown is. Frosty (0%) backs its glass with blur and a wash of the window color, so text stays crisp on any wallpaper. Sliding toward 100% thins that backing away until the panel is the system's bare Liquid Glass, letting the desktop shine through, with some contrast cost on busy or very dark wallpapers. Changes apply instantly, only to the dropdown (windows like this one keep their standard look), and the system's Reduce Transparency accessibility setting always wins."))
-            } footer: {
-                sectionFooter("The menu-bar dropdown's glass, from frosty to clear Liquid Glass.")
+                SettingsHeader("Appearance", info: L("How see-through the menu-bar dropdown is. Frosty (0%) backs its glass with blur and a wash of the window color, so text stays crisp on any wallpaper. Sliding toward 100% thins that backing away until the panel is the system's bare Liquid Glass, letting the desktop shine through, with some contrast cost on busy or very dark wallpapers. Changes apply instantly, only to the dropdown (windows like this one keep their standard look), and the system's Reduce Transparency accessibility setting always wins."))
             }
             Section {
                 HelperStatusRows(model: model)
             } header: {
-                sectionHeader("Administrator helper", info: L("A small system service for the switches that need administrator rights: closed-display mode below, Keyboard Cleaner, the thermal fan boost, AWDL pausing in Gaming & Streaming, and flushing DNS from the Public Wi-Fi assistant. Without it, macOS asks for your password once per app run (and fan boost stays off entirely: fan control can't prompt). With it, everything is instant and silent: macOS asks once, when you approve the helper under Login Items, and the approval survives restarts and app updates. Updates never need a reinstall, the service replaces itself with the app. It can only flip those specific switches, everything it changes is restored if Keepresso quits or crashes, and you can remove it here at any time. It also puts the keepresso command-line tool on your PATH (Homebrew installs already have it). After removal, System Settings can keep showing a stale Login Items row until macOS refreshes its list. The status shown here is the real one."))
+                SettingsHeader("Administrator helper", info: L("A small system service for the switches that need administrator rights: closed-display mode below, Keyboard Cleaner, the thermal fan boost, AWDL pausing in Gaming & Streaming, and flushing DNS from the Public Wi-Fi assistant. Without it, macOS asks for your password once per app run (and fan boost stays off entirely: fan control can't prompt). With it, everything is instant and silent: macOS asks once, when you approve the helper under Login Items, and the approval survives restarts and app updates. Updates never need a reinstall, the service replaces itself with the app. It can only flip those specific switches, everything it changes is restored if Keepresso quits or crashes, and you can remove it here at any time. It also puts the keepresso command-line tool on your PATH (Homebrew installs already have it). After removal, System Settings can keep showing a stale Login Items row until macOS refreshes its list. The status shown here is the real one."))
             } footer: {
                 sectionFooter("Handles the privileged switches for Keepresso, with no password prompts.")
             }
             Section {
-                Toggle("Keep me active", isOn: Binding(
-                    get: { model.simulateUserActivity },
-                    set: { model.simulateUserActivity = $0 }
-                ))
+                SettingToggle(
+                    "Keep me active",
+                    isOn: Binding(
+                        get: { model.simulateUserActivity },
+                        set: { model.simulateUserActivity = $0 }
+                    ),
+                    icon: "hand.wave",
+                    subtitleText: model.simulateUserActivity ? nil : L("Reports activity so you stay present in apps that have their own idle timeout.")
+                )
                 if model.simulateUserActivity {
-                    Picker("Method", selection: Binding(
-                        get: { model.activitySimulationMethod },
-                        set: { model.activitySimulationMethod = $0 }
-                    )) {
+                    SettingPicker(
+                        "Method",
+                        selection: Binding(
+                            get: { model.activitySimulationMethod },
+                            set: { model.activitySimulationMethod = $0 }
+                        ),
+                        indented: true
+                    ) {
                         ForEach(ActivitySimulationMethod.allCases, id: \.self) { method in
                             Text(presenceMethodLabel(method)).tag(method)
                         }
                     }
                     if model.activitySimulationMethod == .specifiedKey {
-                        LabeledContent("Key") {
+                        SettingRow("Key", indented: true) {
                             PresenceKeyRecorder(key: Binding(
                                 get: { model.activitySimulationKey },
                                 set: { model.activitySimulationKey = $0 }
@@ -449,106 +475,137 @@ private struct GeneralTab: View {
                         }
                     }
                     if model.activitySimulationMethod.needsAccessibility && !model.accessibilityTrusted {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
-                                .accessibilityHidden(true)
-                            Text("Needs Accessibility for this method.")
-                            Spacer(minLength: 8)
-                            Button("Open Settings") { model.openAccessibilitySettings() }
-                                .buttonStyle(.link)
+                        SettingNote {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Label("Needs Accessibility for this method.", systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange)
+                                Spacer(minLength: 8)
+                                Button("Open Settings") { model.openAccessibilitySettings() }
+                                    .buttonStyle(.link)
+                            }
                         }
                     }
-                    Toggle("Only after idle", isOn: Binding(
-                        get: { model.activityPokeIdleMinutes != nil },
-                        set: { model.activityPokeIdleMinutes = $0 ? 3 : nil }
-                    ))
+                    SettingToggle(
+                        "Only after idle",
+                        isOn: Binding(
+                            get: { model.activityPokeIdleMinutes != nil },
+                            set: { model.activityPokeIdleMinutes = $0 ? 3 : nil }
+                        ),
+                        indented: true
+                    )
                     if model.activityPokeIdleMinutes != nil {
-                        Picker("Wait", selection: Binding(
-                            get: { model.activityPokeIdleMinutes ?? 3 },
-                            set: { model.activityPokeIdleMinutes = $0 }
-                        )) {
+                        SettingPicker(
+                            "Wait",
+                            selection: Binding(
+                                get: { model.activityPokeIdleMinutes ?? 3 },
+                                set: { model.activityPokeIdleMinutes = $0 }
+                            ),
+                            indented: true
+                        ) {
                             ForEach(Self.pokeIdleMinuteChoices, id: \.self) { minutes in
                                 Text(L("%d min", minutes)).tag(minutes)
                             }
                         }
                     }
-                    Toggle("Only while brewing", isOn: optionBinding(\.activityOnlyWhileBrewing))
+                    SettingToggle("Only while brewing", isOn: optionBinding(\.activityOnlyWhileBrewing), indented: true)
                 }
             } header: {
-                sectionHeader("Presence", info: L("Keeping the Mac awake stops it sleeping, but that does not keep you active in other software. Meeting and chat apps, remote desktop and VDI, cloud gaming, and many other tools still apply their own idle timeout: they mark you away, disconnect, or end the session. This reports activity so you stay present. The default method needs no extra permission. Some software only notices a real key or mouse, so you can pick F15, Shift, a specified key, or a posted mouse move. Those need Accessibility, requested only when you choose them, never at launch. F15 is the usual pick (most keyboards lack it, so nothing is typed). Shift is invisible. A specified key or mouse move covers software that only watches those. A letter or number will type into the front app. It only steps in once you've been idle a few seconds, so it never types or nudges while you're using the Mac. Off by default."))
+                SettingsHeader("Presence", info: L("Keeping the Mac awake stops it sleeping, but that does not keep you active in other software. Meeting and chat apps, remote desktop and VDI, cloud gaming, and many other tools still apply their own idle timeout: they mark you away, disconnect, or end the session. This reports activity so you stay present. The default method needs no extra permission. Some software only notices a real key or mouse, so you can pick F15, Shift, a specified key, or a posted mouse move. Those need Accessibility, requested only when you choose them, never at launch. F15 is the usual pick (most keyboards lack it, so nothing is typed). Shift is invisible. A specified key or mouse move covers software that only watches those. A letter or number will type into the front app. It only steps in once you've been idle a few seconds, so it never types or nudges while you're using the Mac. Off by default."))
             } footer: {
-                Text(presenceFooter)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if model.simulateUserActivity {
+                    Text(presenceFooter)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Section {
-                Toggle("Show countdown in menu bar", isOn: Binding(
-                    get: { model.showCountdownInMenuBar },
-                    set: { model.showCountdownInMenuBar = $0 }
-                ))
-                Toggle("Customize menu sections", isOn: Binding(
-                    get: { model.menuCustomizationEnabled },
-                    set: { model.menuCustomizationEnabled = $0 }
-                ))
-                .help(L("Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows."))
-                Button("Customize Menu…") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: KeepressoApp.menuCustomizationWindowID)
+                SettingToggle(
+                    "Show countdown in menu bar",
+                    isOn: Binding(
+                        get: { model.showCountdownInMenuBar },
+                        set: { model.showCountdownInMenuBar = $0 }
+                    ),
+                    icon: "timer",
+                    subtitle: "Shows the remaining time next to the menu-bar icon during a timed session."
+                )
+                SettingToggle(
+                    "Customize menu sections",
+                    isOn: Binding(
+                        get: { model.menuCustomizationEnabled },
+                        set: { model.menuCustomizationEnabled = $0 }
+                    ),
+                    icon: "slider.horizontal.3",
+                    info: L("Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows.")
+                )
+                SettingRow("Customize Menu…", indented: true) {
+                    Button("Customize Menu…") {
+                        NSApp.activate(ignoringOtherApps: true)
+                        openWindow(id: KeepressoApp.menuCustomizationWindowID)
+                    }
                 }
             } header: {
-                Text("Menu bar")
-            } footer: {
-                Text("Shows the remaining time next to the menu-bar icon during a timed session.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SettingsHeader("Menu bar")
             }
             Section {
                 ForEach(Array(model.quickStopDurations.enumerated()), id: \.offset) { index, duration in
-                    HStack {
-                        Picker(L("Shortcut %d", index + 1), selection: Binding(
-                            get: { duration },
-                            set: { newValue in
+                    SettingRow(
+                        verbatim: L("Shortcut %d", index + 1),
+                        icon: index == 0 ? "clock.arrow.circlepath" : nil,
+                        indented: index > 0
+                    ) {
+                        HStack(spacing: 8) {
+                            Picker(L("Shortcut %d", index + 1), selection: Binding(
+                                get: { duration },
+                                set: { newValue in
+                                    var durations = model.quickStopDurations
+                                    durations[index] = newValue
+                                    model.quickStopDurations = durations
+                                }
+                            )) {
+                                ForEach(quickStopChoices(including: duration), id: \.self) { option in
+                                    Text(MenuBarContent.shortDuration(option)).tag(option)
+                                }
+                            }
+                            .labelsHidden()
+                            Button {
                                 var durations = model.quickStopDurations
-                                durations[index] = newValue
+                                durations.remove(at: index)
                                 model.quickStopDurations = durations
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
                             }
-                        )) {
-                            ForEach(quickStopChoices(including: duration), id: \.self) { option in
-                                Text(MenuBarContent.shortDuration(option)).tag(option)
-                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(L("Remove shortcut"))
                         }
-                        Button {
-                            var durations = model.quickStopDurations
-                            durations.remove(at: index)
-                            model.quickStopDurations = durations
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(L("Remove shortcut"))
                     }
                 }
-                Button("Add Shortcut") {
-                    guard let next = nextFreeQuickStop else { return }
-                    model.quickStopDurations = model.quickStopDurations + [next]
+                SettingNote {
+                    Button("Add Shortcut") {
+                        guard let next = nextFreeQuickStop else { return }
+                        model.quickStopDurations = model.quickStopDurations + [next]
+                    }
+                    .disabled(model.quickStopDurations.count >= KeepressoSettings.maxQuickStopDurations
+                              || nextFreeQuickStop == nil)
                 }
-                .disabled(model.quickStopDurations.count >= KeepressoSettings.maxQuickStopDurations
-                          || nextFreeQuickStop == nil)
             } header: {
-                sectionHeader("Quick stop shortcuts", info: L("While a session runs, the menu shows these as one-click \u{201C}Stop in\u{201D} buttons. Clicking one converts the running session to end that much later, so the Mac goes back to sleeping on its own without you remembering to switch it off. It continues the session rather than restarting it, and clicking another button simply replaces the countdown. Up to four, and the list stays sorted."))
+                SettingsHeader("Quick stop shortcuts", info: L("While a session runs, the menu shows these as one-click \u{201C}Stop in\u{201D} buttons. Clicking one converts the running session to end that much later, so the Mac goes back to sleeping on its own without you remembering to switch it off. It continues the session rather than restarting it, and clicking another button simply replaces the countdown. Up to four, and the list stays sorted."))
             } footer: {
                 sectionFooter("One-click \u{201C}Stop in\u{201D} buttons shown in the menu while a session runs.")
             }
             if model.machineHasBattery {
                 Section {
-                    Toggle("Pause on low battery", isOn: Binding(
-                        get: { model.batteryAutoPauseEnabled },
-                        set: { model.batteryAutoPauseEnabled = $0 }
-                    ))
+                    SettingToggle(
+                        "Pause on low battery",
+                        isOn: Binding(
+                            get: { model.batteryAutoPauseEnabled },
+                            set: { model.batteryAutoPauseEnabled = $0 }
+                        ),
+                        icon: "battery.25",
+                        subtitle: "Lets the Mac sleep once charge drops below this level, and switches off closed-display mode so a lid-closed Mac can sleep too."
+                    )
                     if model.batteryAutoPauseEnabled {
-                        LabeledContent("Below") {
+                        SettingRow("Below", indented: true) {
                             BatteryThresholdSlider(percent: Binding(
                                 get: { model.pauseBelowBatteryPercent },
                                 set: { model.pauseBelowBatteryPercent = $0 }
@@ -556,9 +613,7 @@ private struct GeneralTab: View {
                         }
                     }
                 } header: {
-                    sectionHeader("Battery", info: L("A safety net for a session you forget about. If the charge falls this low, Keepresso pauses the session and lets the Mac sleep, even mid-session, and tells you why in a notification. The menu-bar cup shows the pause as a last sip of low-power yellow. Plugging in resumes it on its own. This is the same slider as the one in the menu, so the two always agree."))
-                } footer: {
-                    sectionFooter("Lets the Mac sleep once charge drops below this level, and switches off closed-display mode so a lid-closed Mac can sleep too.")
+                    SettingsHeader("Battery", info: L("A safety net for a session you forget about. If the charge falls this low, Keepresso pauses the session and lets the Mac sleep, even mid-session, and tells you why in a notification. The menu-bar cup shows the pause as a last sip of low-power yellow. Plugging in resumes it on its own. This is the same slider as the one in the menu, so the two always agree."))
                 }
             }
             if model.machineHasBattery {
@@ -567,35 +622,41 @@ private struct GeneralTab: View {
             closedDisplaySection
             HotspotPreferencesSection(model: model)
             Section {
-                HStack {
-                    Button("Export Settings\u{2026}") { exportSettings() }
-                    Button("Import Settings\u{2026}") { importSettings() }
+                SettingRow(
+                    "Backup",
+                    icon: "externaldrive.badge.timemachine",
+                    subtitle: "Save your settings, triggers, and presets to a JSON file."
+                ) {
+                    HStack {
+                        Button("Export Settings\u{2026}") { exportSettings() }
+                        Button("Import Settings\u{2026}") { importSettings() }
+                    }
                 }
                 if let note = transferNote {
-                    Label(note.message, systemImage: note.isError ? "exclamationmark.triangle" : "checkmark.circle")
-                        .font(.caption)
-                        .foregroundStyle(note.isError ? .orange : .secondary)
+                    SettingNote {
+                        Label(note.message, systemImage: note.isError ? "exclamationmark.triangle" : "checkmark.circle")
+                            .foregroundStyle(note.isError ? .orange : .secondary)
+                    }
                 }
             } header: {
-                sectionHeader("Backup", info: L("Writes everything you've configured (settings, trigger rules, and presets) to a JSON file, to keep as a backup or to carry to another Mac. The file is version-stamped and checked on import, so a file from a newer Keepresso is refused rather than half-read. Importing replaces your current configuration and ends any running session."))
-            } footer: {
-                sectionFooter("Save your settings, triggers, and presets to a JSON file.")
+                SettingsHeader("Backup", info: L("Writes everything you've configured (settings, trigger rules, and presets) to a JSON file, to keep as a backup or to carry to another Mac. The file is version-stamped and checked on import, so a file from a newer Keepresso is refused rather than half-read. Importing replaces your current configuration and ends any running session."))
             }
             Section {
-                Button("Show Welcome Screen\u{2026}") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: KeepressoApp.welcomeWindowID)
+                SettingRow(
+                    "Welcome",
+                    icon: "hand.wave",
+                    subtitle: "Reopen the first-run welcome, with quick one-click setup for how you use your Mac."
+                ) {
+                    Button("Show Welcome Screen\u{2026}") {
+                        NSApp.activate(ignoringOtherApps: true)
+                        openWindow(id: KeepressoApp.welcomeWindowID)
+                    }
                 }
             } header: {
-                Text("Welcome")
-            } footer: {
-                Text("Reopen the first-run welcome, with quick one-click setup for how you use your Mac.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SettingsHeader("Welcome")
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .settingsForm()
         .animation(.snappy(duration: 0.25), value: model.batteryAutoPauseEnabled)
         .animation(.snappy(duration: 0.25), value: model.thermalSafety)
         .animation(.snappy(duration: 0.25), value: model.fanDryRun.phase)
@@ -658,48 +719,63 @@ private struct GeneralTab: View {
 
     private var thermalSection: some View {
         Section {
-            Toggle("Pause when running hot", isOn: Binding(
-                get: { model.thermalSafety != nil },
-                set: { model.thermalSafety = $0 ? ThermalSafetyConfig() : nil }
-            ))
+            SettingToggle(
+                "Pause when running hot",
+                isOn: Binding(
+                    get: { model.thermalSafety != nil },
+                    set: { model.thermalSafety = $0 ? ThermalSafetyConfig() : nil }
+                ),
+                icon: "thermometer.high",
+                subtitle: "If the Mac runs hot with the lid closed, the session pauses so it can sleep and cool down."
+            )
             if let config = model.thermalSafety {
-                Picker("Watch", selection: Binding(
-                    get: { if case .sensors = config.mode { return 1 } else { return 0 } },
-                    set: { kind in
-                        var updated = config
-                        updated.mode = kind == 1
-                            ? .sensors(ids: [], celsius: ThermalSafetyConfig.celsiusRange.upperBound - 15)
-                            : .pressure(atOrAbove: .serious)
-                        model.thermalSafety = updated
-                    }
-                )) {
+                SettingPicker(
+                    "Watch",
+                    selection: Binding(
+                        get: { if case .sensors = config.mode { return 1 } else { return 0 } },
+                        set: { kind in
+                            var updated = config
+                            updated.mode = kind == 1
+                                ? .sensors(ids: [], celsius: ThermalSafetyConfig.celsiusRange.upperBound - 15)
+                                : .pressure(atOrAbove: .serious)
+                            model.thermalSafety = updated
+                        }
+                    ),
+                    indented: true
+                ) {
                     Text("System thermal pressure").tag(0)
                     Text("Temperature sensors").tag(1)
                 }
                 switch config.mode {
                 case .pressure(let level):
-                    Picker("At or above", selection: Binding(
-                        get: { level },
-                        set: { newLevel in
-                            var updated = config
-                            updated.mode = .pressure(atOrAbove: newLevel)
-                            model.thermalSafety = updated
-                        }
-                    )) {
+                    SettingPicker(
+                        "At or above",
+                        selection: Binding(
+                            get: { level },
+                            set: { newLevel in
+                                var updated = config
+                                updated.mode = .pressure(atOrAbove: newLevel)
+                                model.thermalSafety = updated
+                            }
+                        ),
+                        indented: true
+                    ) {
                         ForEach([ThermalPressureLevel.fair, .serious, .critical], id: \.self) { level in
                             Text(verbatim: level.label).tag(level)
                         }
                     }
                 case .sensors(let ids, let celsius):
-                    ThermalSensorPicker(model: model, selectedIDs: Binding(
-                        get: { ids },
-                        set: { newIDs in
-                            var updated = config
-                            updated.mode = .sensors(ids: newIDs, celsius: celsius)
-                            model.thermalSafety = updated
-                        }
-                    ))
-                    LabeledContent("Above") {
+                    SettingNote {
+                        ThermalSensorPicker(model: model, selectedIDs: Binding(
+                            get: { ids },
+                            set: { newIDs in
+                                var updated = config
+                                updated.mode = .sensors(ids: newIDs, celsius: celsius)
+                                model.thermalSafety = updated
+                            }
+                        ))
+                    }
+                    SettingRow("Above", indented: true) {
                         TemperatureThresholdSlider(celsius: Binding(
                             get: { celsius },
                             set: { newCelsius in
@@ -710,14 +786,18 @@ private struct GeneralTab: View {
                         ))
                     }
                 }
-                Picker("Sustained for", selection: Binding(
-                    get: { Int(config.sustainSeconds) },
-                    set: { seconds in
-                        var updated = config
-                        updated.sustainSeconds = TimeInterval(seconds)
-                        model.thermalSafety = updated
-                    }
-                )) {
+                SettingPicker(
+                    "Sustained for",
+                    selection: Binding(
+                        get: { Int(config.sustainSeconds) },
+                        set: { seconds in
+                            var updated = config
+                            updated.sustainSeconds = TimeInterval(seconds)
+                            model.thermalSafety = updated
+                        }
+                    ),
+                    indented: true
+                ) {
                     Text("15 seconds").tag(15)
                     Text("30 seconds").tag(30)
                     Text("1 minute").tag(60)
@@ -726,16 +806,20 @@ private struct GeneralTab: View {
                 }
                 if model.helperInstalled {
                     if model.machineHasFans {
-                        Toggle("Boost fans first", isOn: Binding(
-                            get: { config.fanBoostPercent != nil },
-                            set: { boost in
-                                var updated = config
-                                updated.fanBoostPercent = boost ? Self.defaultFanBoostPercent : nil
-                                model.thermalSafety = updated
-                            }
-                        ))
+                        SettingToggle(
+                            "Boost fans first",
+                            isOn: Binding(
+                                get: { config.fanBoostPercent != nil },
+                                set: { boost in
+                                    var updated = config
+                                    updated.fanBoostPercent = boost ? Self.defaultFanBoostPercent : nil
+                                    model.thermalSafety = updated
+                                }
+                            ),
+                            indented: true
+                        )
                         if let percent = config.fanBoostPercent {
-                            LabeledContent("To") {
+                            SettingRow("To", indented: true) {
                                 FanBoostSlider(percent: Binding(
                                     get: { percent },
                                     set: { newPercent in
@@ -753,28 +837,38 @@ private struct GeneralTab: View {
                 }
             }
             if model.machineHasFans {
-                Toggle("Minimum fan speed with the lid closed", isOn: Binding(
-                    get: { model.closedLidMinimumFanPercent != nil },
-                    set: { model.closedLidMinimumFanPercent = $0 ? ClosedLidFanFloor.defaultPercent : nil }
-                ))
+                SettingToggle(
+                    "Minimum fan speed with the lid closed",
+                    isOn: Binding(
+                        get: { model.closedLidMinimumFanPercent != nil },
+                        set: { model.closedLidMinimumFanPercent = $0 ? ClosedLidFanFloor.defaultPercent : nil }
+                    ),
+                    icon: "fan",
+                    subtitle: model.closedLidMinimumFanPercent != nil
+                        ? "Applies only with the lid closed and closed-display mode active. Heat boost can raise this floor; boost and pause settings above stay independent. Returns fan control to the system when the mode ends."
+                        : nil
+                )
                 .disabled((!model.helperInstalled || model.helper.daemonOutdated) && model.closedLidMinimumFanPercent == nil)
                 if let percent = model.closedLidMinimumFanPercent {
-                    LabeledContent("Minimum") {
+                    SettingRow("Minimum", indented: true) {
                         FanBoostSlider(percent: Binding(
                             get: { percent }, set: { model.closedLidMinimumFanPercent = $0 }
                         ), percentRange: ClosedLidFanFloor.percentRange)
                     }
-                    Text("Applies only with the lid closed and closed-display mode active. Heat boost can raise this floor; boost and pause settings above stay independent. Returns fan control to the system when the mode ends.")
-                        .font(.caption).foregroundStyle(.secondary)
                     if let hint = model.helperRecoveryHint {
-                        Label(hint, systemImage: "arrow.triangle.2.circlepath")
-                            .font(.caption).foregroundStyle(.secondary)
+                        SettingNote {
+                            Label(hint, systemImage: "arrow.triangle.2.circlepath")
+                                .foregroundStyle(.secondary)
+                        }
                     } else if model.fanFloor.failed {
-                        HelperFeatureNotice(model: model, message: L("Fan minimum unavailable. Thermal protection remains unchanged."), helperOnly: true)
-                            .font(.caption)
+                        SettingNote {
+                            HelperFeatureNotice(model: model, message: L("Fan minimum unavailable. Thermal protection remains unchanged."), helperOnly: true)
+                        }
                     } else if let active = model.fanFloor.holdingPercent {
-                        Label(L("Minimum fan speed: %d%%", active), systemImage: "fan")
-                            .font(.caption).foregroundStyle(.secondary)
+                        SettingNote {
+                            Label(L("Minimum fan speed: %d%%", active), systemImage: "fan")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 if model.thermalSafety == nil && !model.helperInstalled {
@@ -782,19 +876,23 @@ private struct GeneralTab: View {
                 }
             }
         } header: {
-            sectionHeader("Thermal", info: L("A safety net for a Mac left running with the lid closed, slid into a bag with a session still holding it awake. It acts only in that trapped state: lid shut, with \u{201C}Keep awake with the lid closed\u{201D} overriding sleep. Watch macOS's own thermal pressure (works everywhere, \u{201C}Serious\u{201D} is where throttling bites) or specific temperature sensors, and if the reading stays over the threshold for the chosen time, Keepresso escalates: first, optionally, it boosts the fans (never below what the system chose, needs the administrator helper), and if it stays hot for the same time again, it pauses the session and switches the sleep override off, so the Mac can finally sleep and cool, telling you why in a notification. Opening the lid, or readings recovering, undoes everything: fan control returns to the system, the override comes back, and the session resumes. Die sensors on modern Macs routinely run at 90-100 \u{00B0}C under load, so thresholds around 95-100 \u{00B0}C are sensible."))
-        } footer: {
-            sectionFooter("If the Mac runs hot with the lid closed, the session pauses so it can sleep and cool down.")
+            SettingsHeader("Thermal", info: L("A safety net for a Mac left running with the lid closed, slid into a bag with a session still holding it awake. It acts only in that trapped state: lid shut, with \u{201C}Keep awake with the lid closed\u{201D} overriding sleep. Watch macOS's own thermal pressure (works everywhere, \u{201C}Serious\u{201D} is where throttling bites) or specific temperature sensors, and if the reading stays over the threshold for the chosen time, Keepresso escalates: first, optionally, it boosts the fans (never below what the system chose, needs the administrator helper), and if it stays hot for the same time again, it pauses the session and switches the sleep override off, so the Mac can finally sleep and cool, telling you why in a notification. Opening the lid, or readings recovering, undoes everything: fan control returns to the system, the override comes back, and the session resumes. Die sensors on modern Macs routinely run at 90-100 \u{00B0}C under load, so thresholds around 95-100 \u{00B0}C are sensible."))
         }
     }
 
     private var closedDisplaySection: some View {
         Section {
-            Toggle(model.machineHasBattery ? "Keep awake with the lid closed" : "Disable system sleep",
-                   isOn: Binding(
-                get: { model.closedDisplayEnabled },
-                set: { model.setClosedDisplay($0) }
-            ))
+            SettingToggle(
+                verbatim: model.machineHasBattery ? L("Keep awake with the lid closed") : L("Disable system sleep"),
+                isOn: Binding(
+                    get: { model.closedDisplayEnabled },
+                    set: { model.setClosedDisplay($0) }
+                ),
+                icon: model.machineHasBattery ? "laptopcomputer" : "macmini",
+                subtitle: model.machineHasBattery
+                    ? L("Keeps running with the lid shut and no external display.")
+                    : L("Stops the Mac from sleeping at all until you turn it off.")
+            )
             .disabled(model.closedDisplayBusy || model.closedDisplayOnlyWhileBrewing)
             .overlay {
                 if model.closedDisplayOnlyWhileBrewing {
@@ -805,85 +903,109 @@ private struct GeneralTab: View {
                 }
             }
             if model.closedDisplayBusy && !model.helperInstalled {
-                AdminAuthNote(purpose: model.machineHasBattery
-                    ? L("keep the Mac awake with the lid closed")
-                    : L("disable system sleep"))
+                SettingNote {
+                    AdminAuthNote(purpose: model.machineHasBattery
+                        ? L("keep the Mac awake with the lid closed")
+                        : L("disable system sleep"))
+                }
             }
             if model.closedDisplayOnlyWhileBrewing {
-                Text("Follows the session while \u{201C}Only while brewing\u{201D} is on.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .shakes(on: lidRowShakes)
+                SettingNote {
+                    Text("Follows the session while \u{201C}Only while brewing\u{201D} is on.")
+                        .foregroundStyle(.secondary)
+                        .shakes(on: lidRowShakes)
+                }
             }
             if let error = model.closedDisplayError {
-                HelperFeatureNotice(model: model, message: error)
-                    .font(.caption)
+                SettingNote {
+                    HelperFeatureNotice(model: model, message: error)
+                }
             }
             if model.machineHasBattery && model.closedDisplayEnabled {
-                Picker(L("If the lid shuts"), selection: Binding(
-                    get: { model.closedLidDisplayPolicy },
-                    set: { model.closedLidDisplayPolicy = $0 }
-                )) {
+                SettingPicker(
+                    verbatim: L("If the lid shuts"),
+                    selection: Binding(
+                        get: { model.closedLidDisplayPolicy },
+                        set: { model.closedLidDisplayPolicy = $0 }
+                    ),
+                    indented: true
+                ) {
                     ForEach(ClosedLidDisplayPolicy.allCases, id: \.self) { policy in
                         Text(policy.label).tag(policy)
                     }
                 }
-                Text(model.closedLidDisplayPolicy.explanation)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if let reason = model.displayDarkeningReason {
-                    Label(reason, systemImage: "info.circle")
-                        .font(.caption)
+                SettingNote {
+                    Text(model.closedLidDisplayPolicy.explanation)
                         .foregroundStyle(.secondary)
                 }
+                if let reason = model.displayDarkeningReason {
+                    SettingNote {
+                        Label(reason, systemImage: "info.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
-            Toggle("Only while brewing", isOn: Binding(
-                get: { model.closedDisplayOnlyWhileBrewing },
-                set: { model.closedDisplayOnlyWhileBrewing = $0 }
-            ))
+            SettingToggle(
+                "Only while brewing",
+                isOn: Binding(
+                    get: { model.closedDisplayOnlyWhileBrewing },
+                    set: { model.closedDisplayOnlyWhileBrewing = $0 }
+                ),
+                indented: true
+            )
             .disabled(model.closedDisplayAutoBusy)
             if model.closedDisplayAutoBusy && !model.helperInstalled {
-                AdminAuthNote(purpose: model.machineHasBattery
-                    ? L("switch closed-display mode with the session")
-                    : L("switch the sleep override with the session"))
+                SettingNote {
+                    AdminAuthNote(purpose: model.machineHasBattery
+                        ? L("switch closed-display mode with the session")
+                        : L("switch the sleep override with the session"))
+                }
             }
             if let error = model.closedDisplayAutoError {
-                HelperFeatureNotice(model: model, message: error)
-                    .font(.caption)
+                SettingNote {
+                    HelperFeatureNotice(model: model, message: error)
+                }
             }
             if model.machineHasBattery {
-                Toggle("Low Power Mode while the lid is closed", isOn: Binding(
-                    get: { model.closedLidLowPower }, set: { model.closedLidLowPower = $0 }
-                ))
+                SettingToggle(
+                    "Low Power Mode while the lid is closed",
+                    isOn: Binding(
+                        get: { model.closedLidLowPower }, set: { model.closedLidLowPower = $0 }
+                    ),
+                    icon: "leaf",
+                    subtitle: "Uses Low Power Mode with the lid closed and closed-display mode active. Battery only by default. Restores each power setting when the lid opens or the mode ends. Requires the administrator helper."
+                )
                 .disabled((!model.helperInstalled || model.helper.daemonOutdated) && !model.closedLidLowPower)
                 if model.closedLidLowPower {
-                    Toggle("Also use while plugged in", isOn: Binding(
-                        get: { model.closedLidLowPowerOnAC }, set: { model.closedLidLowPowerOnAC = $0 }
-                    ))
+                    SettingToggle(
+                        "Also use while plugged in",
+                        isOn: Binding(
+                            get: { model.closedLidLowPowerOnAC }, set: { model.closedLidLowPowerOnAC = $0 }
+                        ),
+                        indented: true
+                    )
                     .disabled((!model.helperInstalled || model.helper.daemonOutdated) && !model.closedLidLowPowerOnAC)
                 }
-                Text("Uses Low Power Mode with the lid closed and closed-display mode active. Battery only by default. Restores each power setting when the lid opens or the mode ends. Requires the administrator helper.")
-                    .font(.caption).foregroundStyle(.secondary)
                 if model.closedLidLowPower || model.closedLidLowPowerController.failed {
-                    lowPowerStatus
+                    SettingNote {
+                        lowPowerStatus
+                    }
                 }
-                Toggle("Mute built-in speakers while the lid is closed", isOn: Binding(
-                    get: { model.closedLidMuteSpeakers }, set: { model.closedLidMuteSpeakers = $0 }
-                ))
-                Text("Mutes the built-in speakers with the lid closed and closed-display mode active. Headphones and other outputs keep playing. Unmutes when the lid opens or the mode ends, unless you had muted them yourself.")
-                    .font(.caption).foregroundStyle(.secondary)
+                SettingToggle(
+                    "Mute built-in speakers while the lid is closed",
+                    isOn: Binding(
+                        get: { model.closedLidMuteSpeakers }, set: { model.closedLidMuteSpeakers = $0 }
+                    ),
+                    icon: "speaker.slash",
+                    subtitle: "Mutes the built-in speakers with the lid closed and closed-display mode active. Headphones and other outputs keep playing. Unmutes when the lid opens or the mode ends, unless you had muted them yourself."
+                )
             }
-            Text("Turn this on and then quit, and Keepresso asks whether to turn it off first.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         } header: {
             model.machineHasBattery
-                ? sectionHeader("Closed-display mode", info: L("Normally a MacBook sleeps the moment you shut the lid unless a display is attached. This keeps it running with the lid shut and nothing plugged in, on power or battery. What the screen itself does when the lid closes is your choice below (\u{201C}If the lid shuts\u{201D}): turn it off, keep it powered at zero brightness so a remote session stays live, or leave it alone. It works by flipping a system setting (pmset disablesleep), so it stays in effect until you turn it off: closed and on battery, the Mac can still drain over time, so don't leave it on in a bag. \u{201C}Only while brewing\u{201D} ties it to the session instead, on when a keep-awake session starts, off when it ends or Keepresso quits (even after a crash). Both need administrator rights: silent with the administrator helper installed (see the top of this tab), otherwise macOS asks for your password, once per app run for \u{201C}Only while brewing\u{201D}."))
-                : sectionHeader("Disable sleep", info: L("Stops the Mac from sleeping at all, even with no session running. It works by flipping a system setting (pmset disablesleep), so it stays in effect until you turn it off, even if Keepresso quits. The display still sleeps as usual. \u{201C}Only while brewing\u{201D} ties it to the session instead, on when a keep-awake session starts, off when it ends or Keepresso quits (even after a crash). Both need administrator rights: silent with the administrator helper installed (see the top of this tab), otherwise macOS asks for your password, once per app run for \u{201C}Only while brewing\u{201D}."))
+                ? SettingsHeader("Closed-display mode", info: L("Normally a MacBook sleeps the moment you shut the lid unless a display is attached. This keeps it running with the lid shut and nothing plugged in, on power or battery. What the screen itself does when the lid closes is your choice below (\u{201C}If the lid shuts\u{201D}): turn it off, keep it powered at zero brightness so a remote session stays live, or leave it alone. It works by flipping a system setting (pmset disablesleep), so it stays in effect until you turn it off: closed and on battery, the Mac can still drain over time, so don't leave it on in a bag. \u{201C}Only while brewing\u{201D} ties it to the session instead, on when a keep-awake session starts, off when it ends or Keepresso quits (even after a crash). Both need administrator rights: silent with the administrator helper installed (see the top of this tab), otherwise macOS asks for your password, once per app run for \u{201C}Only while brewing\u{201D}."))
+                : SettingsHeader("Disable sleep", info: L("Stops the Mac from sleeping at all, even with no session running. It works by flipping a system setting (pmset disablesleep), so it stays in effect until you turn it off, even if Keepresso quits. The display still sleeps as usual. \u{201C}Only while brewing\u{201D} ties it to the session instead, on when a keep-awake session starts, off when it ends or Keepresso quits (even after a crash). Both need administrator rights: silent with the administrator helper installed (see the top of this tab), otherwise macOS asks for your password, once per app run for \u{201C}Only while brewing\u{201D}."))
         } footer: {
-            model.machineHasBattery
-                ? sectionFooter("Keeps running with the lid shut and no external display.")
-                : sectionFooter("Stops the Mac from sleeping at all until you turn it off.")
+            sectionFooter("Turn this on and then quit, and Keepresso asks whether to turn it off first.")
         }
     }
 
@@ -1008,30 +1130,33 @@ private struct TriggersTab: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Activate by triggers", isOn: Binding(
-                    get: { model.triggersEnabled },
-                    set: { model.triggersEnabled = $0 }
-                ))
+                SettingToggle(
+                    "Activate by triggers",
+                    isOn: Binding(
+                        get: { model.triggersEnabled },
+                        set: { model.triggersEnabled = $0 }
+                    ),
+                    icon: "bolt.badge.automatic",
+                    subtitle: "The listed conditions control the session instead of the manual switch."
+                )
                 if model.triggersEnabled && model.triggersPaused {
-                    HStack(spacing: 6) {
-                        Text("Set to Manual in the menu bar.")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                        Spacer()
-                        Button("Switch to Automatic") { model.resumeTriggers() }
-                            .font(.caption)
+                    SettingNote {
+                        HStack(spacing: 6) {
+                            Text("Set to Manual in the menu bar.")
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Button("Switch to Automatic") { model.resumeTriggers() }
+                        }
                     }
                 }
             } header: {
-                sectionHeader("Triggers", info: L("A trigger is a condition Keepresso watches, checked once a second. With triggers on, they take over: Keepresso starts brewing the moment your conditions are met and stops when they aren't, so you never leave the Mac awake by accident. The menu then shows an Automatic and Manual switch: Manual sets the triggers aside without touching your rules, until you switch back or relaunch Keepresso."))
-            } footer: {
-                sectionFooter("The listed conditions control the session instead of the manual switch.")
+                SettingsHeader("Triggers", info: L("A trigger is a condition Keepresso watches, checked once a second. With triggers on, they take over: Keepresso starts brewing the moment your conditions are met and stops when they aren't, so you never leave the Mac awake by accident. The menu then shows an Automatic and Manual switch: Manual sets the triggers aside without touching your rules, until you switch back or relaunch Keepresso."))
             }
             if model.triggersEnabled {
                 Section {
                     presetRows
                 } header: {
-                    sectionHeader("Presets", info: L("A preset is a named bundle of trigger rules you apply in one click. The built-ins cover common setups (AI Agent, Meetings, Cloud Gaming, Remote Control, and more), and applying one replaces your current rules. Save your own rules under a name to reuse them or move between setups. Renaming a built-in makes it yours, and Keepresso stops updating it. \u{201C}Restore default presets\u{201D} brings back any built-in you removed."))
+                    SettingsHeader("Presets", info: L("A preset is a named bundle of trigger rules you apply in one click. The built-ins cover common setups (AI Agent, Meetings, Cloud Gaming, Remote Control, and more), and applying one replaces your current rules. Save your own rules under a name to reuse them or move between setups. Renaming a built-in makes it yours, and Keepresso stops updating it. \u{201C}Restore default presets\u{201D} brings back any built-in you removed."))
                 }
                 Section {
                     RulesView(model: model)
@@ -1040,8 +1165,7 @@ private struct TriggersTab: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .settingsForm()
         .onAppear { model.refreshAgentHookStatuses() }
         .animation(.snappy(duration: 0.25), value: model.triggersEnabled)
         .animation(.snappy(duration: 0.25), value: model.triggersPaused)
@@ -1049,7 +1173,7 @@ private struct TriggersTab: View {
 
     @ViewBuilder
     private var presetRows: some View {
-        HStack {
+        SettingRow("Presets", icon: "square.stack") {
             Menu {
                 ForEach(model.presets) { preset in
                     Button(preset.displayName) { model.applyPreset(preset) }
@@ -1067,12 +1191,11 @@ private struct TriggersTab: View {
             } label: {
                 Label("Apply or remove", systemImage: "list.bullet")
             }
-            .menuStyle(.borderlessButton)
             .fixedSize()
-            Spacer()
         }
 
-        HStack(spacing: 6) {
+        HStack(spacing: SettingLabel.spacing) {
+            SettingIcon(systemName: "plus.square")
             TextField("Save current rules as\u{2026}", text: $newPresetName)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(savePreset)
@@ -1123,126 +1246,168 @@ private struct NotificationsTab: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Remind me it's still on", isOn: Binding(
-                    get: { model.reminderEnabled },
-                    set: { model.reminderEnabled = $0 }
-                ))
+                SettingToggle(
+                    "Remind me it's still on",
+                    isOn: Binding(
+                        get: { model.reminderEnabled },
+                        set: { model.reminderEnabled = $0 }
+                    ),
+                    icon: "bell.badge",
+                    subtitleText: model.reminderRepeats
+                        ? L("A recurring notification every interval while a session runs, so a Mac left awake keeps reminding you.")
+                        : L("A one-time notification once a session has run this long, in case you forget the Mac is awake.")
+                )
                 if model.reminderEnabled {
-                    Picker(model.reminderRepeats ? L("Every") : L("After"), selection: Binding(
-                        get: { model.reminderAfter },
-                        set: { model.reminderAfter = $0 }
-                    )) {
+                    SettingPicker(
+                        verbatim: model.reminderRepeats ? L("Every") : L("After"),
+                        selection: Binding(
+                            get: { model.reminderAfter },
+                            set: { model.reminderAfter = $0 }
+                        ),
+                        indented: true
+                    ) {
                         ForEach(Self.options, id: \.interval) { option in
                             Text(L(option.label)).tag(option.interval)
                         }
                     }
-                    Toggle("Repeat the reminder", isOn: Binding(
-                        get: { model.reminderRepeats },
-                        set: { model.reminderRepeats = $0 }
-                    ))
-                    Toggle("Play a sound", isOn: Binding(
-                        get: { model.reminderSound },
-                        set: { model.reminderSound = $0 }
-                    ))
+                    SettingToggle(
+                        "Repeat the reminder",
+                        isOn: Binding(
+                            get: { model.reminderRepeats },
+                            set: { model.reminderRepeats = $0 }
+                        ),
+                        indented: true
+                    )
+                    SettingToggle(
+                        "Play a sound",
+                        isOn: Binding(
+                            get: { model.reminderSound },
+                            set: { model.reminderSound = $0 }
+                        ),
+                        indented: true
+                    )
                 }
             } header: {
-                sectionHeader("Reminder", info: L("A nudge while a session is running, so a Mac left awake doesn't stay awake all night unnoticed. Left off, a one-time reminder tells you once, after the session has run this long. \u{201C}Repeat\u{201D} tells you again at every interval until you stop the session. This never stops anything itself, it only reminds you, and the sound is optional. If you'd rather the session end on its own, use a timed session or a quick-stop button instead."))
-            } footer: {
-                Text(model.reminderRepeats
-                     ? L("A recurring notification every interval while a session runs, so a Mac left awake keeps reminding you.")
-                     : L("A one-time notification once a session has run this long, in case you forget the Mac is awake."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
+                SettingsHeader("Reminder", info: L("A nudge while a session is running, so a Mac left awake doesn't stay awake all night unnoticed. Left off, a one-time reminder tells you once, after the session has run this long. \u{201C}Repeat\u{201D} tells you again at every interval until you stop the session. This never stops anything itself, it only reminds you, and the sound is optional. If you'd rather the session end on its own, use a timed session or a quick-stop button instead."))
             }
             Section {
-                Toggle("Notify when a session ends", isOn: Binding(
-                    get: { model.notifyOnEnd },
-                    set: { model.notifyOnEnd = $0 }
-                ))
-                Toggle("Warn before a timed session ends", isOn: Binding(
-                    get: { model.endingSoonEnabled },
-                    set: { model.endingSoonEnabled = $0 }
-                ))
+                SettingToggle(
+                    "Notify when a session ends",
+                    isOn: Binding(
+                        get: { model.notifyOnEnd },
+                        set: { model.notifyOnEnd = $0 }
+                    ),
+                    icon: "bell",
+                    subtitle: "Notifications fire when a session ends on its own, not when you stop it yourself."
+                )
+                SettingToggle(
+                    "Warn before a timed session ends",
+                    isOn: Binding(
+                        get: { model.endingSoonEnabled },
+                        set: { model.endingSoonEnabled = $0 }
+                    ),
+                    icon: "clock.badge.exclamationmark"
+                )
                 if model.endingSoonEnabled {
-                    Picker("Warn", selection: Binding(
-                        get: { model.endingSoonNotice },
-                        set: { model.endingSoonNotice = $0 }
-                    )) {
+                    SettingPicker(
+                        "Warn",
+                        selection: Binding(
+                            get: { model.endingSoonNotice },
+                            set: { model.endingSoonNotice = $0 }
+                        ),
+                        indented: true
+                    ) {
                         ForEach(noticeChoices(including: model.endingSoonNotice), id: \.self) { interval in
                             Text(noticeLabel(interval)).tag(interval)
                         }
                     }
                 }
             } header: {
-                sectionHeader("Session end", info: L("These cover the times a session ends without you: a timer expiring, or trigger conditions dropping. Stopping it yourself stays silent, since you already know. The warning is a heads-up a few minutes before a timed session runs out, so you can extend it before the Mac drops off. Actions that put the Mac to sleep live under Automation."))
-            } footer: {
-                sectionFooter("Notifications fire when a session ends on its own, not when you stop it yourself.")
+                SettingsHeader("Session end", info: L("These cover the times a session ends without you: a timer expiring, or trigger conditions dropping. Stopping it yourself stays silent, since you already know. The warning is a heads-up a few minutes before a timed session runs out, so you can extend it before the Mac drops off. Actions that put the Mac to sleep live under Automation."))
             }
             Section {
                 if hasFeatureAlerts {
                     if model.settings.pauseBelowBatteryPercent != nil {
-                        Toggle("Paused on low battery", isOn: Binding(
-                            get: { model.notifyOnBatteryPause },
-                            set: { model.notifyOnBatteryPause = $0 }
-                        ))
+                        SettingToggle(
+                            "Paused on low battery",
+                            isOn: Binding(
+                                get: { model.notifyOnBatteryPause },
+                                set: { model.notifyOnBatteryPause = $0 }
+                            ),
+                            icon: "battery.25"
+                        )
                     }
                     if model.thermalSafety != nil {
-                        Toggle("Heat pause, recovery, and fan boost", isOn: Binding(
-                            get: { model.notifyOnThermal },
-                            set: { model.notifyOnThermal = $0 }
-                        ))
+                        SettingToggle(
+                            "Heat pause, recovery, and fan boost",
+                            isOn: Binding(
+                                get: { model.notifyOnThermal },
+                                set: { model.notifyOnThermal = $0 }
+                            ),
+                            icon: "thermometer.high"
+                        )
                     }
                     if model.awdlAutoWithGaming {
-                        Toggle("AWDL paused and resumed for games", isOn: Binding(
-                            get: { model.awdlNotifications },
-                            set: { model.awdlNotifications = $0 }
-                        ))
+                        SettingToggle(
+                            "AWDL paused and resumed for games",
+                            isOn: Binding(
+                                get: { model.awdlNotifications },
+                                set: { model.awdlNotifications = $0 }
+                            ),
+                            icon: "dot.radiowaves.left.and.right"
+                        )
                     }
                     if model.hotspotConfig.enabled {
-                        Toggle("Connected to hotspot", isOn: Binding(
-                            get: { model.notifyOnHotspotConnect },
-                            set: { model.notifyOnHotspotConnect = $0 }
-                        ))
+                        SettingToggle(
+                            "Connected to hotspot",
+                            isOn: Binding(
+                                get: { model.notifyOnHotspotConnect },
+                                set: { model.notifyOnHotspotConnect = $0 }
+                            ),
+                            icon: "personalhotspot"
+                        )
                     }
                     if model.automationSyncConfig.enabled {
-                        Toggle("Awake for a scheduled run", isOn: Binding(
-                            get: { model.notifyOnScheduledWake },
-                            set: { model.notifyOnScheduledWake = $0 }
-                        ))
+                        SettingToggle(
+                            "Awake for a scheduled run",
+                            isOn: Binding(
+                                get: { model.notifyOnScheduledWake },
+                                set: { model.notifyOnScheduledWake = $0 }
+                            ),
+                            icon: "alarm"
+                        )
                     }
                 } else {
-                    Text("Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    SettingLabel(
+                        "Alerts for battery and heat pauses, game mode, hotspot, and scheduled runs appear here once you turn those features on.",
+                        icon: "bell.slash",
+                        tint: .secondary
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             } header: {
-                sectionHeader("Alerts", info: L("Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL."))
+                SettingsHeader("Alerts", info: L("Turning an alert off only silences its notification. The feature itself keeps working: a low-battery or heat pause still stops the session, and game mode still pauses AWDL."))
             } footer: {
                 sectionFooter("Password, approval, and setup problems always notify, since they explain something Keepresso needs from you.")
             }
             Section {
-                HStack {
-                    if authorization == .denied {
-                        Label("Notifications are turned off for Keepresso in System Settings.", systemImage: "bell.slash")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Banner style, sounds, and Focus are managed in System Settings.")
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                SettingRow(
+                    verbatim: authorization == .denied
+                        ? L("Notifications are turned off for Keepresso in System Settings.")
+                        : L("Banner style, sounds, and Focus are managed in System Settings."),
+                    icon: authorization == .denied ? "bell.slash" : "gearshape",
+                    tint: authorization == .denied ? .orange : .keepressoBrew
+                ) {
                     Button("Open Settings") { openNotificationSettings() }
                 }
-                .font(.callout)
             }
         }
         .task { authorization = await model.notificationAuthorizationStatus() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { authorization = await model.notificationAuthorizationStatus() }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .settingsForm()
         .animation(.snappy(duration: 0.25), value: model.reminderEnabled)
         .animation(.snappy(duration: 0.25), value: model.reminderRepeats)
         .animation(.snappy(duration: 0.25), value: model.endingSoonEnabled)
@@ -1312,9 +1477,7 @@ private struct AutomationTab: View {
                 automationSyncLockedContent
             }
         } header: {
-            sectionHeader("Scheduled AI runs", info: L("Keepresso reads the recurring tasks your local AI tools schedule (Claude Desktop local routines, Codex automations, tokenstat.ai automations), wakes the Mac a few minutes before each run, and holds it awake for a short window so the run is not skipped. It reads only the schedule and name, never the task's prompt. Cloud routines run on the vendor's servers even with the lid shut, so they are neither listed nor woken for. For a run longer than the window, have the agent hold a Keepresso lease (see the command line and MCP setup below) and the Mac stays awake until it releases."))
-        } footer: {
-            sectionFooter("Wake the Mac for local Claude Desktop, Codex, tokenstat.ai, and Hermes Agent tasks, then hold it awake while they run.")
+            SettingsHeader("Scheduled AI runs", info: L("Keepresso reads the recurring tasks your local AI tools schedule (Claude Desktop local routines, Codex automations, tokenstat.ai automations), wakes the Mac a few minutes before each run, and holds it awake for a short window so the run is not skipped. It reads only the schedule and name, never the task's prompt. Cloud routines run on the vendor's servers even with the lid shut, so they are neither listed nor woken for. For a run longer than the window, have the agent hold a Keepresso lease (see the command line and MCP setup below) and the Mac stays awake until it releases."))
         }
     }
 
@@ -1322,10 +1485,11 @@ private struct AutomationTab: View {
     private var automationSyncLockedContent: some View {
         HelperLockedRow(model: model, context: .scheduledAIRuns)
         if !model.syncedAutomations.isEmpty {
-            Text("These local runs would be woken for once the helper is installed.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            SettingNote {
+                Text("These local runs would be woken for once the helper is installed.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(model.syncedAutomations) { automation in
                 automationPreviewRow(automation)
             }
@@ -1334,24 +1498,32 @@ private struct AutomationTab: View {
 
     @ViewBuilder
     private var automationSyncReadyContent: some View {
-        Toggle("Wake for scheduled AI runs", isOn: Binding(
-            get: { model.automationSyncConfig.enabled },
-            set: { on in
-                var config = model.automationSyncConfig
-                config.enabled = on
-                model.automationSyncConfig = config
-            }
-        ))
+        SettingToggle(
+            "Wake for scheduled AI runs",
+            isOn: Binding(
+                get: { model.automationSyncConfig.enabled },
+                set: { on in
+                    var config = model.automationSyncConfig
+                    config.enabled = on
+                    model.automationSyncConfig = config
+                }
+            ),
+            icon: "sparkles",
+            subtitle: "Wake the Mac for local Claude Desktop, Codex, tokenstat.ai, and Hermes Agent tasks, then hold it awake while they run."
+        )
         if model.automationSyncConfig.enabled {
             if model.syncedAutomations.isEmpty {
                 automationSyncEmptyState
             } else {
-                automationSyncStatusRow
+                SettingNote {
+                    automationSyncStatusRow
+                }
                 if model.automationSyncConfig.enabledSources.isEmpty {
-                    Text("Turn on a platform to wake for its runs. Left off, they stay listed but are never woken for.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    SettingNote {
+                        Text("Turn on a platform to wake for its runs. Left off, they stay listed but are never woken for.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 ForEach(automationSourcesWithRuns, id: \.self) { source in
                     automationPlatformRow(source)
@@ -1360,25 +1532,32 @@ private struct AutomationTab: View {
                     }
                 }
                 if let next = model.automationNextWakeTime {
-                    Label(L("Next wake %@", Self.wakeStamp.string(from: next)), systemImage: "alarm")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Picker("Stay awake for", selection: Binding(
-                    get: { model.automationSyncConfig.holdSeconds },
-                    set: { seconds in
-                        var config = model.automationSyncConfig
-                        config.holdSeconds = seconds
-                        model.automationSyncConfig = config
+                    SettingNote {
+                        Label(L("Next wake %@", Self.wakeStamp.string(from: next)), systemImage: "alarm")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                )) {
+                }
+                SettingPicker(
+                    "Stay awake for",
+                    selection: Binding(
+                        get: { model.automationSyncConfig.holdSeconds },
+                        set: { seconds in
+                            var config = model.automationSyncConfig
+                            config.holdSeconds = seconds
+                            model.automationSyncConfig = config
+                        }
+                    ),
+                    indented: true
+                ) {
                     Text("5 minutes").tag(TimeInterval(5 * 60))
                     Text("15 minutes").tag(TimeInterval(15 * 60))
                     Text("30 minutes").tag(TimeInterval(30 * 60))
                     Text("1 hour").tag(TimeInterval(60 * 60))
                 }
-                automationRunLeaseGuidance
+                SettingNote {
+                    automationRunLeaseGuidance
+                }
             }
         }
     }
@@ -1459,23 +1638,20 @@ private struct AutomationTab: View {
     }
 
     private func automationPlatformRow(_ source: ScheduledAutomation.Source) -> some View {
-        LabeledContent {
-            Toggle("", isOn: Binding(
+        SettingToggle(
+            verbatim: source.label,
+            isOn: Binding(
                 get: { model.isAutomationSourceEnabled(source) },
                 set: { on in model.setAutomationSourceEnabled(source, on) }
-            ))
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.small)
-        } label: {
-            Text(source.label)
-                .font(.callout.weight(.medium))
-        }
+            ),
+            indented: true
+        )
     }
 
     private func automationRunRow(_ automation: ScheduledAutomation, sourceEnabled: Bool) -> some View {
         let woken = sourceEnabled && automation.enabled && !model.isAutomationMuted(automation.id)
         return HStack(spacing: 8) {
+            Color.clear.frame(width: SettingLabel.iconSize + SettingLabel.spacing + 10, height: 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(automation.name)
                 Text(automationSyncSubtitle(automation))
@@ -1494,24 +1670,23 @@ private struct AutomationTab: View {
                 .disabled(!automation.enabled)
             }
         }
-        .padding(.leading, 14)
         .opacity(woken ? 1 : 0.5)
     }
 
     private func automationPreviewRow(_ automation: ScheduledAutomation) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "clock")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(automation.name)
-                Text(automationSyncSubtitle(automation))
-                    .font(.caption)
+        SettingNote {
+            HStack(spacing: 8) {
+                Image(systemName: "clock")
                     .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(automation.name)
+                    Text(automationSyncSubtitle(automation))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .opacity(0.6)
         }
-        .opacity(0.6)
     }
 
     private func automationSyncSubtitle(_ automation: ScheduledAutomation) -> String {
@@ -1547,8 +1722,7 @@ private struct AutomationTab: View {
             scheduledWakeSection
             automationSyncSection
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .settingsForm()
         .animation(.snappy(duration: 0.25), value: model.endAction)
         .animation(.snappy(duration: 0.25), value: model.wakeSchedule != nil)
         .animation(.snappy(duration: 0.25), value: model.automationSyncConfig.enabled)
@@ -1594,24 +1768,28 @@ private struct AutomationTab: View {
 
     private var endActionSection: some View {
         Section {
-            Picker("After the last session ends", selection: Binding(
-                get: { model.endAction },
-                set: { model.endAction = $0 }
-            )) {
+            SettingPicker(
+                "After the last session ends",
+                selection: Binding(
+                    get: { model.endAction },
+                    set: { model.endAction = $0 }
+                ),
+                icon: "moon.zzz",
+                subtitle: "Fires a few seconds after a natural end, not on a manual stop or a safety pause."
+            ) {
                 ForEach(SessionEndAction.allCases, id: \.self) { action in
                     Text(action.label).tag(action)
                 }
             }
             if let note = endActionAvailabilityNote {
-                Label(note, systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingNote {
+                    Label(note, systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         } header: {
-            sectionHeader("After the session ends", info: L("When the last thing keeping the Mac awake ends on its own (a timer expiring, trigger conditions dropping, or the final automation lease releasing), Keepresso can put the display to sleep, lock the screen, start the screen saver, or sleep the Mac. Leases count: while any lease is live the session continues and nothing fires. Off by default so a timed session never surprises you. Manual stops, and the battery and thermal safety pauses, never run this action. A brief debounce cancels it if the session restarts right away."))
-        } footer: {
-            sectionFooter("Fires a few seconds after a natural end, not on a manual stop or a safety pause.")
+            SettingsHeader("After the session ends", info: L("When the last thing keeping the Mac awake ends on its own (a timer expiring, trigger conditions dropping, or the final automation lease releasing), Keepresso can put the display to sleep, lock the screen, start the screen saver, or sleep the Mac. Leases count: while any lease is live the session continues and nothing fires. Off by default so a timed session never surprises you. Manual stops, and the battery and thermal safety pauses, never run this action. A brief debounce cancels it if the session restarts right away."))
         }
     }
 
@@ -1645,23 +1823,29 @@ private struct AutomationTab: View {
                 wakeScheduleEditor
             case .needsHelper, .awaitingApproval, .helperUpdating:
                 if model.wakeSchedule != nil {
-                    Label {
-                        Text(L("A wake schedule is saved, but it is not active on this Mac until the administrator helper is ready. The system will not wake from this plan."))
-                            .fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                    SettingNote {
+                        Label {
+                            Text(L("A wake schedule is saved, but it is not active on this Mac until the administrator helper is ready. The system will not wake from this plan."))
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        }
+                        .foregroundStyle(.secondary)
                     }
-                    .foregroundStyle(.secondary)
-                    wakeScheduleSummary
-                    Button("Turn Off Wake Schedule", role: .destructive) {
-                        model.wakeSchedule = nil
+                    SettingNote {
+                        wakeScheduleSummary
+                    }
+                    SettingNote {
+                        Button("Turn Off Wake Schedule", role: .destructive) {
+                            model.wakeSchedule = nil
+                        }
                     }
                 }
                 HelperLockedRow(model: model, context: .wakeSchedule)
             }
         } header: {
-            sectionHeader("Scheduled wake", info: L("Wake the Mac at a set time through the administrator helper (pmset schedule / repeat), then optionally start a keep-awake session so it does not fall back asleep before the job runs. Pair with an end-of-session action above for wake, work, sleep. Scheduled wake is reliable on AC power. On battery the firmware may skip it. macOS only allows one system-wide repeating power schedule, so enabling ours replaces whatever was there. The controls stay locked until the helper is installed and ready, the same rule as the thermal fan boost."))
+            SettingsHeader("Scheduled wake", info: L("Wake the Mac at a set time through the administrator helper (pmset schedule / repeat), then optionally start a keep-awake session so it does not fall back asleep before the job runs. Pair with an end-of-session action above for wake, work, sleep. Scheduled wake is reliable on AC power. On battery the firmware may skip it. macOS only allows one system-wide repeating power schedule, so enabling ours replaces whatever was there. The controls stay locked until the helper is installed and ready, the same rule as the thermal fan boost."))
         } footer: {
             wakeScheduleFooter
         }
@@ -1670,149 +1854,184 @@ private struct AutomationTab: View {
 
     private var automationLeasesSection: some View {
         Section {
-            Toggle("Allow apps and scripts to control Keepresso", isOn: Binding(
-                get: { model.automationControlEnabled },
-                set: { model.automationControlEnabled = $0 }
-            ))
-            Text("Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle("Allow automation leases", isOn: Binding(
-                get: { model.automationLeasesEnabled },
-                set: { model.automationLeasesEnabled = $0 }
-            ))
-            Text("Let AI agents and scripts keep the Mac awake while work is running. It cannot wake a sleeping Mac.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle("Allow automation to change the wake schedule", isOn: Binding(
-                get: { model.automationWakeControlEnabled },
-                set: { model.automationWakeControlEnabled = $0 }
-            ))
-            Text("Let trusted tools set or clear the Mac's scheduled wake. It needs the administrator helper and does not keep the Mac awake after it wakes.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button("Copy Agent Instructions") {
-                    model.copyAgentInstructions()
-                    flashCopied(L("Copied. Paste it to your agent in a new chat to teach it to manage Keepresso."))
+            SettingToggle(
+                "Allow apps and scripts to control Keepresso",
+                isOn: Binding(
+                    get: { model.automationControlEnabled },
+                    set: { model.automationControlEnabled = $0 }
+                ),
+                icon: "terminal",
+                subtitle: "Let Shortcuts, keepresso:// links, the keepresso command, and AI agents start and stop keeping awake, and switch between Automatic and Manual. The menu and widgets always work."
+            )
+            SettingToggle(
+                "Allow automation leases",
+                isOn: Binding(
+                    get: { model.automationLeasesEnabled },
+                    set: { model.automationLeasesEnabled = $0 }
+                ),
+                icon: "key.horizontal",
+                subtitle: "Let AI agents and scripts keep the Mac awake while work is running. It cannot wake a sleeping Mac."
+            )
+            SettingToggle(
+                "Allow automation to change the wake schedule",
+                isOn: Binding(
+                    get: { model.automationWakeControlEnabled },
+                    set: { model.automationWakeControlEnabled = $0 }
+                ),
+                icon: "alarm",
+                subtitle: "Let trusted tools set or clear the Mac's scheduled wake. It needs the administrator helper and does not keep the Mac awake after it wakes."
+            )
+            SettingNote {
+                HStack(spacing: 8) {
+                    Button("Copy Agent Instructions") {
+                        model.copyAgentInstructions()
+                        flashCopied(L("Copied. Paste it to your agent in a new chat to teach it to manage Keepresso."))
+                    }
+                    Menu("Copy MCP Setup") {
+                        Button("For Claude Code (JSON)") { copyMCP(.mcpServersJSON) }
+                        Button("For Gemini CLI (JSON)") { copyMCP(.mcpServersJSON) }
+                        Button("For Grok (JSON)") { copyMCP(.mcpServersJSON) }
+                        Button("For Codex (TOML)") { copyMCP(.codexTOML) }
+                        Divider()
+                        Button("Server path only") { copyMCP(.serverPath) }
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    Button("Reveal Skill Folder") { model.revealAgentSkill() }
+                    Spacer(minLength: 0)
                 }
-                Menu("Copy MCP Setup") {
-                    Button("For Claude Code (JSON)") { copyMCP(.mcpServersJSON) }
-                    Button("For Gemini CLI (JSON)") { copyMCP(.mcpServersJSON) }
-                    Button("For Grok (JSON)") { copyMCP(.mcpServersJSON) }
-                    Button("For Codex (TOML)") { copyMCP(.codexTOML) }
-                    Divider()
-                    Button("Server path only") { copyMCP(.serverPath) }
-                }
-                .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .fixedSize()
-                Button("Reveal Skill Folder") { model.revealAgentSkill() }
-                Spacer(minLength: 0)
+                .controlSize(.small)
             }
-            .controlSize(.small)
             if let copiedConfirmation {
-                Label(copiedConfirmation, systemImage: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.green)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
+                SettingNote {
+                    Label(copiedConfirmation, systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                }
             }
         } header: {
-            sectionHeader("Automation access", info: L("A lease is a bounded keep-awake grant an outside tool asks for through the keepresso command line or the bundled MCP server: an AI agent working overnight, a render script, a backup job. Each lease has a time limit its owner must keep renewing, plus a hard seven day ceiling, so a crashed tool can never hold the Mac awake for good. The menu shows every live lease, Stop ends them all, and the Mac can sleep again after the last one finishes. Turning leases off ends any live lease. The wake schedule switch is separate and off by default because a scheduled wake is a system-wide change applied by the administrator helper: leave it off unless a tool you trust should plan wake-ups for you."))
+            SettingsHeader("Automation access", info: L("A lease is a bounded keep-awake grant an outside tool asks for through the keepresso command line or the bundled MCP server: an AI agent working overnight, a render script, a backup job. Each lease has a time limit its owner must keep renewing, plus a hard seven day ceiling, so a crashed tool can never hold the Mac awake for good. The menu shows every live lease, Stop ends them all, and the Mac can sleep again after the last one finishes. Turning leases off ends any live lease. The wake schedule switch is separate and off by default because a scheduled wake is a system-wide change applied by the administrator helper: leave it off unless a tool you trust should plan wake-ups for you."))
         }
     }
 
     @ViewBuilder
     private var wakeScheduleEditor: some View {
-        Toggle("Wake schedule", isOn: Binding(
-            get: { model.wakeSchedule != nil },
-            set: { on in
-                model.wakeSchedule = on ? (model.wakeSchedule ?? WakeScheduleConfig()) : nil
-            }
-        ))
-        if model.wakeSchedule != nil {
-            Toggle("One-shot wake", isOn: Binding(
-                get: { model.wakeSchedule?.oneShot != nil },
+        SettingToggle(
+            "Wake schedule",
+            isOn: Binding(
+                get: { model.wakeSchedule != nil },
                 set: { on in
-                    updateWake {
-                        $0.oneShot = on
-                            ? ($0.oneShot ?? Date().addingTimeInterval(3600))
-                            : nil
-                    }
+                    model.wakeSchedule = on ? (model.wakeSchedule ?? WakeScheduleConfig()) : nil
                 }
-            ))
+            ),
+            icon: "sunrise"
+        )
+        if model.wakeSchedule != nil {
+            SettingToggle(
+                "One-shot wake",
+                isOn: Binding(
+                    get: { model.wakeSchedule?.oneShot != nil },
+                    set: { on in
+                        updateWake {
+                            $0.oneShot = on
+                                ? ($0.oneShot ?? Date().addingTimeInterval(3600))
+                                : nil
+                        }
+                    }
+                ),
+                indented: true
+            )
             if model.wakeSchedule?.oneShot != nil {
-                DatePicker(
-                    "Wake at",
-                    selection: Binding(
-                        get: { model.wakeSchedule?.oneShot ?? Date() },
-                        set: { date in updateWake { $0.oneShot = date } }
-                    ),
-                    displayedComponents: [.date, .hourAndMinute]
-                )
+                SettingRow("Wake at", indented: true) {
+                    DatePicker(
+                        "Wake at",
+                        selection: Binding(
+                            get: { model.wakeSchedule?.oneShot ?? Date() },
+                            set: { date in updateWake { $0.oneShot = date } }
+                        ),
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    .labelsHidden()
+                }
             }
-            Toggle("Repeat daily / weekly", isOn: Binding(
-                get: { model.wakeSchedule?.repeatingEnabled ?? false },
-                set: { on in updateWake { $0.repeatingEnabled = on } }
-            ))
+            SettingToggle(
+                "Repeat daily / weekly",
+                isOn: Binding(
+                    get: { model.wakeSchedule?.repeatingEnabled ?? false },
+                    set: { on in updateWake { $0.repeatingEnabled = on } }
+                ),
+                indented: true
+            )
             if model.wakeSchedule?.repeatingEnabled == true {
-                DatePicker(
-                    "Time",
-                    selection: Binding(
-                        get: {
-                            let secs = model.wakeSchedule?.repeatSecondsFromMidnight ?? 0
-                            let calendar = Calendar.current
-                            return calendar.date(
-                                bySettingHour: secs / 3600,
-                                minute: (secs % 3600) / 60,
-                                second: secs % 60,
-                                of: calendar.startOfDay(for: Date())
-                            ) ?? Date()
-                        },
-                        set: { date in
-                            let parts = Calendar.current.dateComponents(
-                                [.hour, .minute], from: date)
-                            updateWake {
-                                $0.repeatSecondsFromMidnight =
-                                    (parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60
+                SettingRow("Time", indented: true) {
+                    DatePicker(
+                        "Time",
+                        selection: Binding(
+                            get: {
+                                let secs = model.wakeSchedule?.repeatSecondsFromMidnight ?? 0
+                                let calendar = Calendar.current
+                                return calendar.date(
+                                    bySettingHour: secs / 3600,
+                                    minute: (secs % 3600) / 60,
+                                    second: secs % 60,
+                                    of: calendar.startOfDay(for: Date())
+                                ) ?? Date()
+                            },
+                            set: { date in
+                                let parts = Calendar.current.dateComponents(
+                                    [.hour, .minute], from: date)
+                                updateWake {
+                                    $0.repeatSecondsFromMidnight =
+                                        (parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60
+                                }
                             }
+                        ),
+                        displayedComponents: [.hourAndMinute]
+                    )
+                    .labelsHidden()
+                }
+                SettingNote {
+                    Text(L("Uses every day (MTWRFSU). macOS allows only one system-wide repeating power schedule."))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            SettingToggle(
+                "Start keep-awake on wake",
+                isOn: Binding(
+                    get: { model.wakeSchedule?.startSessionOnWake ?? true },
+                    set: { on in updateWake { $0.startSessionOnWake = on } }
+                ),
+                indented: true
+            )
+            if model.wakeSchedule?.startSessionOnWake == true {
+                SettingPicker(
+                    "Session length",
+                    selection: Binding(
+                        get: { model.wakeSchedule?.sessionDurationSeconds ?? 0 },
+                        set: { value in
+                            updateWake { $0.sessionDurationSeconds = value > 0 ? value : nil }
                         }
                     ),
-                    displayedComponents: [.hourAndMinute]
-                )
-                Text(L("Uses every day (MTWRFSU). macOS allows only one system-wide repeating power schedule."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Toggle("Start keep-awake on wake", isOn: Binding(
-                get: { model.wakeSchedule?.startSessionOnWake ?? true },
-                set: { on in updateWake { $0.startSessionOnWake = on } }
-            ))
-            if model.wakeSchedule?.startSessionOnWake == true {
-                Picker("Session length", selection: Binding(
-                    get: { model.wakeSchedule?.sessionDurationSeconds ?? 0 },
-                    set: { value in
-                        updateWake { $0.sessionDurationSeconds = value > 0 ? value : nil }
-                    }
-                )) {
+                    indented: true
+                ) {
                     Text(L("Indefinite")).tag(TimeInterval(0))
                     Text(L("30 minutes")).tag(30 * 60 as TimeInterval)
                     Text(L("1 hour")).tag(60 * 60 as TimeInterval)
                     Text(L("2 hours")).tag(2 * 60 * 60 as TimeInterval)
                     Text(L("4 hours")).tag(4 * 60 * 60 as TimeInterval)
                 }
-                Text(L("When the Mac wakes near this schedule, Keepresso starts a session so it does not fall back asleep. Works best with triggers off for that window, or with a trigger that stays satisfied."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SettingNote {
+                    Text(L("When the Mac wakes near this schedule, Keepresso starts a session so it does not fall back asleep. Works best with triggers off for that window, or with a trigger that stays satisfied."))
+                        .foregroundStyle(.secondary)
+                }
             }
             if model.wakeSchedule?.isActive != true {
-                Label(L("Turn on a one-shot time, a repeating time, or both. With neither, nothing is installed on the system."), systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SettingNote {
+                    Label(L("Turn on a one-shot time, a repeating time, or both. With neither, nothing is installed on the system."), systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -1876,30 +2095,19 @@ private struct AutomationTab: View {
     private var eventHooksSection: some View {
         Section {
             if model.eventHooks.isEmpty {
-                Text(L("No event hooks yet."))
+                SettingLabel("No event hooks yet.", icon: "bolt.horizontal", tint: .secondary)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(model.eventHooks) { hook in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Toggle(isOn: Binding(
-                            get: { hook.enabled },
-                            set: { enabled in
-                                var hooks = model.eventHooks
-                                if let i = hooks.firstIndex(where: { $0.id == hook.id }) {
-                                    hooks[i].enabled = enabled
-                                    model.eventHooks = hooks
-                                }
-                            }
-                        )) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(hook.event.label)
-                                Text(hook.action.label)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
+                    HStack(spacing: SettingLabel.spacing) {
+                        SettingIcon(systemName: hookIcon(for: hook.action))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(hook.event.label)
+                            Text(hook.action.label)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
-                        .toggleStyle(.switch)
                         Spacer(minLength: 8)
                         Button {
                             beginEdit(hook)
@@ -1908,17 +2116,39 @@ private struct AutomationTab: View {
                         }
                         .buttonStyle(.borderless)
                         .help("Edit hook")
+                        Toggle("", isOn: Binding(
+                            get: { hook.enabled },
+                            set: { enabled in
+                                var hooks = model.eventHooks
+                                if let i = hooks.firstIndex(where: { $0.id == hook.id }) {
+                                    hooks[i].enabled = enabled
+                                    model.eventHooks = hooks
+                                }
+                            }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
                     }
                 }
                 .onDelete(perform: deleteHooks)
             }
-            Button("Add Hook…") {
-                beginAdd()
+            SettingNote {
+                Button("Add Hook…") {
+                    beginAdd()
+                }
             }
         } header: {
-            sectionHeader("Event hooks", info: L("When something happens in Keepresso, run a Shortcut, POST a webhook, or run a shell command. Useful for a push to your phone when an overnight agent finishes (ntfy, or a Shortcut that sends a notification). Hooks are suspended while you edit them, so a half-written command never runs. No administrator helper needed. User-authored shell commands are intentional in this unsandboxed app: only add commands you trust."))
+            SettingsHeader("Event hooks", info: L("When something happens in Keepresso, run a Shortcut, POST a webhook, or run a shell command. Useful for a push to your phone when an overnight agent finishes (ntfy, or a Shortcut that sends a notification). Hooks are suspended while you edit them, so a half-written command never runs. No administrator helper needed. User-authored shell commands are intentional in this unsandboxed app: only add commands you trust."))
         } footer: {
             sectionFooter("Run a Shortcut, post a webhook, or a shell command on session and trigger events. No helper required.")
+        }
+    }
+
+    private func hookIcon(for action: HookAction) -> String {
+        switch action {
+        case .runShortcut: return "play.square"
+        case .webhook: return "network"
+        case .shell: return "terminal"
         }
     }
 
@@ -2064,7 +2294,7 @@ private struct HookEditorSheet: View {
                         .font(.system(.body, design: .monospaced))
                 }
             }
-            .formStyle(.grouped)
+            .settingsForm()
             HStack {
                 Spacer()
                 Button("Cancel", action: onCancel)
@@ -2096,49 +2326,61 @@ private struct DisplayTab: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Create a virtual display", isOn: Binding(
-                    get: { model.virtualDisplayEnabled },
-                    set: { on in model.setVirtualDisplay(on ? Self.defaultConfig : nil) }
-                ))
+                SettingToggle(
+                    "Create a virtual display",
+                    isOn: Binding(
+                        get: { model.virtualDisplayEnabled },
+                        set: { on in model.setVirtualDisplay(on ? Self.defaultConfig : nil) }
+                    ),
+                    icon: "display.2",
+                    subtitle: "For a Mac with no monitor: a sharper picture over Screen Sharing and VNC."
+                )
                 .disabled(!model.virtualDisplaySupported)
 
                 if !model.virtualDisplaySupported {
-                    Text("Not available on this macOS version.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    SettingNote {
+                        Text("Not available on this macOS version.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 if let config = model.virtualDisplayConfig {
-                    Picker("Resolution", selection: Binding(
-                        get: { Self.key(config.width, config.height) },
-                        set: { newKey in
-                            guard let r = Self.resolutions.first(where: { Self.key($0.width, $0.height) == newKey }) else { return }
-                            model.setVirtualDisplay(VirtualDisplayConfig(width: r.width, height: r.height, hiDPI: config.hiDPI))
-                        }
-                    )) {
+                    SettingPicker(
+                        "Resolution",
+                        selection: Binding(
+                            get: { Self.key(config.width, config.height) },
+                            set: { newKey in
+                                guard let r = Self.resolutions.first(where: { Self.key($0.width, $0.height) == newKey }) else { return }
+                                model.setVirtualDisplay(VirtualDisplayConfig(width: r.width, height: r.height, hiDPI: config.hiDPI))
+                            }
+                        ),
+                        indented: true
+                    ) {
                         ForEach(Self.resolutions, id: \.label) { r in
                             Text(L(r.label)).tag(Self.key(r.width, r.height))
                         }
                     }
-                    Toggle("HiDPI (Retina)", isOn: Binding(
-                        get: { config.hiDPI },
-                        set: { model.setVirtualDisplay(VirtualDisplayConfig(width: config.width, height: config.height, hiDPI: $0)) }
-                    ))
+                    SettingToggle(
+                        "HiDPI (Retina)",
+                        isOn: Binding(
+                            get: { config.hiDPI },
+                            set: { model.setVirtualDisplay(VirtualDisplayConfig(width: config.width, height: config.height, hiDPI: $0)) }
+                        ),
+                        indented: true
+                    )
                     if let error = model.virtualDisplayError {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
+                        SettingNote {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             } header: {
-                sectionHeader("Headless virtual display (experimental)", info: L("A Mac with no monitor attached falls back to a fuzzy 1920 \u{00D7} 1080, which is what makes Screen Sharing and VNC look soft. This creates a higher-resolution HiDPI display in software, so the remote picture is crisp without plugging anything in. It uses a private macOS API, so treat it as experimental and expect it may break on a macOS update. A hardware HDMI or DisplayPort dummy plug does the same job with no software at all."))
-            } footer: {
-                sectionFooter("For a Mac with no monitor: a sharper picture over Screen Sharing and VNC.")
+                SettingsHeader("Headless virtual display (experimental)", info: L("A Mac with no monitor attached falls back to a fuzzy 1920 \u{00D7} 1080, which is what makes Screen Sharing and VNC look soft. This creates a higher-resolution HiDPI display in software, so the remote picture is crisp without plugging anything in. It uses a private macOS API, so treat it as experimental and expect it may break on a macOS update. A hardware HDMI or DisplayPort dummy plug does the same job with no software at all."))
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .settingsForm()
         .animation(.snappy(duration: 0.25), value: model.virtualDisplayEnabled)
     }
 }
@@ -2157,12 +2399,17 @@ private struct DiskTab: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Keep a disk spinning", isOn: Binding(
-                    get: { model.diskKeepAliveEnabled },
-                    set: { on in on ? model.chooseDiskFolder() : model.disableDiskKeepAlive() }
-                ))
+                SettingToggle(
+                    "Keep a disk spinning",
+                    isOn: Binding(
+                        get: { model.diskKeepAliveEnabled },
+                        set: { on in on ? model.chooseDiskFolder() : model.disableDiskKeepAlive() }
+                    ),
+                    icon: "externaldrive",
+                    subtitle: "Stops an external drive or NAS from spinning down."
+                )
                 if model.diskKeepAliveEnabled {
-                    LabeledContent("Folder") {
+                    SettingRow("Folder", indented: true) {
                         HStack(spacing: 6) {
                             Text(model.diskKeepAliveDirectory?.lastPathComponent ?? L("None"))
                                 .lineLimit(1)
@@ -2171,23 +2418,24 @@ private struct DiskTab: View {
                                 .buttonStyle(.link)
                         }
                     }
-                    Picker("Touch", selection: Binding(
-                        get: { model.diskKeepAliveInterval },
-                        set: { model.diskKeepAliveInterval = $0 }
-                    )) {
+                    SettingPicker(
+                        "Touch",
+                        selection: Binding(
+                            get: { model.diskKeepAliveInterval },
+                            set: { model.diskKeepAliveInterval = $0 }
+                        ),
+                        indented: true
+                    ) {
                         ForEach(Self.intervals, id: \.interval) { option in
                             Text(L(option.label)).tag(option.interval)
                         }
                     }
                 }
             } header: {
-                sectionHeader("Disk", info: L("Many external drives and NAS volumes park or disconnect after a few minutes idle, and the next thing that touches them stalls while they spin back up. Keepresso rewrites a tiny hidden marker file in the folder you choose, just enough activity to keep the volume awake. Pick an interval shorter than the drive's own idle timeout. This runs whenever Keepresso is running, with or without a keep-awake session, so a drive stays ready even when the Mac is free to sleep."))
-            } footer: {
-                sectionFooter("Stops an external drive or NAS from spinning down.")
+                SettingsHeader("Disk", info: L("Many external drives and NAS volumes park or disconnect after a few minutes idle, and the next thing that touches them stalls while they spin back up. Keepresso rewrites a tiny hidden marker file in the folder you choose, just enough activity to keep the volume awake. Pick an interval shorter than the drive's own idle timeout. This runs whenever Keepresso is running, with or without a keep-awake session, so a drive stays ready even when the Mac is free to sleep."))
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .settingsForm()
         .animation(.snappy(duration: 0.25), value: model.diskKeepAliveEnabled)
     }
 }

@@ -153,10 +153,11 @@ private struct RuleGroupEditor: View {
             processField
 
             if group == 0 && model.machineHasBattery {
-                Text("Looking for heat? \u{201C}Pause when running hot\u{201D} lives in General \u{25B8} Thermal: a safety net that overrides these rules when the Mac runs hot with the lid closed.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingNote {
+                    Text("Looking for heat? \u{201C}Pause when running hot\u{201D} lives in General \u{25B8} Thermal: a safety net that overrides these rules when the Mac runs hot with the lid closed.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .onChange(of: rules) { _, _ in
@@ -166,12 +167,10 @@ private struct RuleGroupEditor: View {
 
     @ViewBuilder
     private func ruleRow(index: Int, rule: TriggerRule) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon(for: rule))
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
+        HStack(spacing: SettingLabel.spacing) {
+            SettingIcon(systemName: icon(for: rule))
             Text(rule.label)
-                .font(.caption)
+                .font(.callout)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 4)

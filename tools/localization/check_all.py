@@ -79,6 +79,8 @@ SOURCE_COVERAGE = [
             r'\b(?:Menu|Window|TextField)\(\s*"((?:[^"\\]|\\.)*)"',
             r'\bsection(?:Header|Footer)\(\s*"((?:[^"\\]|\\.)*)"',
             r'\bswitchRow\(\s*"((?:[^"\\]|\\.)*)"',
+            r'\b(?:SettingLabel|SettingToggle|SettingPicker|SettingRow|SettingsHeader)\(\s*"((?:[^"\\]|\\.)*)"',
+            r'\bsubtitle:\s*"((?:[^"\\]|\\.)*)"',
             r'\b(?:L|Text)\(\s*[^"\n?]+\?\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"',
         ],
     ),

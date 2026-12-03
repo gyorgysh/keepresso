@@ -16,16 +16,17 @@ struct HotspotPreferencesSection: View {
             var config = model.hotspotConfig; config[keyPath: key] = $0; model.hotspotConfig = config
         })
     }
+
     var body: some View {
         Section {
-            Toggle("Automatic hotspot fallback", isOn: setting(\.enabled))
+            SettingToggle("Automatic hotspot fallback", isOn: setting(\.enabled), icon: "personalhotspot")
             if model.hotspotConfig.enabled {
-                LabeledContent("Hotspot name") {
+                SettingRow("Hotspot name", indented: true) {
                     HStack {
                         TextField("", text: setting(\.ssid))
                             .textFieldStyle(.roundedBorder)
                             .accessibilityLabel(Text("Hotspot name"))
-                            .frame(minWidth: 100, maxWidth: 240)
+                            .frame(minWidth: 100, maxWidth: 200)
                         Menu {
                             ForEach(model.hotspot.nearby, id: \.self) { ssid in
                                 Button { var config = model.hotspotConfig; config.ssid = ssid; model.hotspotConfig = config } label: {
@@ -38,12 +39,12 @@ struct HotspotPreferencesSection: View {
                         .disabled(model.hotspot.scanning || !location.isAuthorized)
                     }
                 }
-                LabeledContent("Hotspot password") {
+                SettingRow("Hotspot password", indented: true) {
                     HStack {
                         SecureField("", text: $password)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityLabel(Text("Hotspot password"))
-                            .frame(minWidth: 100, maxWidth: 240)
+                            .frame(minWidth: 100, maxWidth: 200)
                         Button("Save password") {
                             let ssid = model.hotspotConfig.ssid
                             let value = password
@@ -64,74 +65,92 @@ struct HotspotPreferencesSection: View {
                     }
                 }
                 if saved {
-                    HStack {
-                        Label("Password saved in Keychain", systemImage: "checkmark.circle")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Forget password") {
-                            let ssid = model.hotspotConfig.ssid
-                            saving = true; credentialRevision &+= 1
-                            Task {
-                                defer { saving = false }
-                                do {
-                                    try await model.forgetHotspotPassword(ssid: ssid)
-                                    if model.hotspotConfig.ssid == ssid {
-                                        credentialRevision &+= 1
-                                        saved = false
+                    SettingNote {
+                        HStack {
+                            Label("Password saved in Keychain", systemImage: "checkmark.circle")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Forget password") {
+                                let ssid = model.hotspotConfig.ssid
+                                saving = true; credentialRevision &+= 1
+                                Task {
+                                    defer { saving = false }
+                                    do {
+                                        try await model.forgetHotspotPassword(ssid: ssid)
+                                        if model.hotspotConfig.ssid == ssid {
+                                            credentialRevision &+= 1
+                                            saved = false
+                                        }
                                     }
+                                    catch { if model.hotspotConfig.ssid == ssid { self.error = error.localizedDescription } }
                                 }
-                                catch { if model.hotspotConfig.ssid == ssid { self.error = error.localizedDescription } }
                             }
+                            .disabled(saving)
                         }
-                        .disabled(saving)
                     }
-                    .font(.caption)
                 }
-                Picker("Allow fallback", selection: setting(\.scope)) {
+                SettingPicker("Allow fallback", selection: setting(\.scope), indented: true) {
                     Text("During keep-awake sessions").tag(HotspotFallbackConfig.Scope.activeSession)
                     Text("While the lid is closed").tag(HotspotFallbackConfig.Scope.closedDisplay)
                     Text("Whenever Keepresso is running").tag(HotspotFallbackConfig.Scope.always)
                 }
-                DisclosureGroup("Connection options") {
-                    Picker("Wait before connecting", selection: setting(\.delaySeconds)) {
+                DisclosureGroup {
+                    SettingPicker("Wait before connecting", selection: setting(\.delaySeconds), indented: true) {
                         ForEach(Array(Set([0.0, 5, 10, 30, 60, model.hotspotConfig.delaySeconds])).sorted(), id: \.self) { value in
                             Text(L("%d seconds", Int(value))).tag(value)
                         }
                     }
-                    Picker("Retry every", selection: setting(\.retrySeconds)) {
+                    SettingPicker("Retry every", selection: setting(\.retrySeconds), indented: true) {
                         ForEach(Array(Set([15.0, 30, 60, 120, 300, model.hotspotConfig.retrySeconds])).sorted(), id: \.self) { value in
                             Text(L("%d seconds", Int(value))).tag(value)
                         }
                     }
-                    Picker("Minimum battery", selection: setting(\.minimumBatteryPercent)) {
+                    SettingPicker("Minimum battery", selection: setting(\.minimumBatteryPercent), indented: true) {
                         Text("No minimum").tag(0)
                         ForEach(Array(Set([10, 20, 30, 50, model.hotspotConfig.minimumBatteryPercent])).filter { $0 > 0 }.sorted(), id: \.self) { value in Text(L("%d%%", value)).tag(value) }
                     }
+                } label: {
+                    SettingLabel("Connection options", indented: true)
                 }
-                Label(status, systemImage: "personalhotspot")
-                    .font(.caption).foregroundStyle(.secondary)
+                SettingNote {
+                    Label(status, systemImage: "personalhotspot")
+                        .foregroundStyle(.secondary)
+                }
                 if !location.isAuthorized && !location.isPending {
-                    HStack {
-                        Text("Allow Location access to find Wi-Fi networks.")
-                        Spacer()
-                        if location.canRequest { Button("Allow Location") { location.request() } }
-                        Button("Open Settings") { openLocationSettings() }
+                    SettingNote {
+                        HStack {
+                            Text("Allow Location access to find Wi-Fi networks.")
+                            Spacer()
+                            if location.canRequest { Button("Allow Location") { location.request() } }
+                            Button("Open Settings") { openLocationSettings() }
+                        }
                     }
-                    .font(.caption)
                 }
-                if let error { Text(error).font(.caption).foregroundStyle(.orange) }
-                if let scanError = model.hotspot.scanError { Text(scanError).font(.caption).foregroundStyle(.orange) }
-                HStack {
-                    Button("Scan networks") { Task { await model.hotspot.scan() } }
-                        .disabled(model.hotspot.scanning || !location.isAuthorized)
-                    Button("Retry now") { model.hotspot.retryNow(); model.connectivityTick() }
-                        .disabled(!saved || !location.isAuthorized)
-                    Button("Wi-Fi Settings") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
+                if let error {
+                    SettingNote {
+                        Text(error).foregroundStyle(.orange)
+                    }
+                }
+                if let scanError = model.hotspot.scanError {
+                    SettingNote {
+                        Text(scanError).foregroundStyle(.orange)
+                    }
+                }
+                SettingNote {
+                    HStack {
+                        Button("Scan networks") { Task { await model.hotspot.scan() } }
+                            .disabled(model.hotspot.scanning || !location.isAuthorized)
+                        Button("Retry now") { model.hotspot.retryNow(); model.connectivityTick() }
+                            .disabled(!saved || !location.isAuthorized)
+                        Button("Wi-Fi Settings") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
+                        }
                     }
                 }
             }
-        } header: { Text("Hotspot fallback") } footer: {
+        } header: {
+            SettingsHeader("Hotspot fallback")
+        } footer: {
             Text("Enable Personal Hotspot on your phone. For iPhone discovery, choose Automatic under Ask to join hotspots in macOS Wi-Fi settings. Mobile data charges may apply.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -147,6 +166,7 @@ struct HotspotPreferencesSection: View {
             if location.isAuthorized && model.hotspotConfig.enabled { await model.hotspot.scan() }
         }
     }
+
     private var status: String {
         if model.hotspotConfig.enabled {
             if model.hotspotConfig.ssid.isEmpty { return L("Choose network") }
@@ -163,6 +183,7 @@ struct HotspotPreferencesSection: View {
         case .failed(let message): return message
         }
     }
+
     private func openLocationSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!)
     }
