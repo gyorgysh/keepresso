@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@ 会在合盖且没有任何因素管理时保持唤醒。";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@ 会在合盖且没有任何因素管理时保持唤醒，%@。";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "先开启此项再退出，Keepresso 会询问是否先将其关闭。";
+"Group %d" = "第 %d 组";
+"Add group…" = "添加组…";
+"Move to group" = "移至组";
+"of these groups match" = "组的条件满足";
+"OR" = "或";
+"AND" = "且";
+"%d of %d groups match" = "已匹配 %d/%d 组";
 "Accent color" = "强调色";
 "Clear style" = "简洁样式";
 "Control style" = "控件样式";

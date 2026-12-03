@@ -193,3 +193,17 @@ private final class TestClock: @unchecked Sendable {
     now = now.addingTimeInterval(TriggerGateController.heldLabelsTTL)
     #expect(gate.heldRuleLabels() == [])
 }
+
+@MainActor
+@Test func statusExcludesTrueConditionsInUnmatchedGroups() {
+    let gate = TriggerGateController(factory: TriggerFactory(
+        displays: GateFakeDisplays(DisplaySnapshot(externalDisplayCount: 1, totalDisplayCount: 2)),
+        network: GateFakeNetwork(NetworkSnapshot(ssid: nil))
+    ))
+    gate.rebuild(ruleSet: RuleSet(groups: [
+        RuleGroup(combine: .all, rules: [.externalDisplay, .wifiSSID("Office")]),
+        RuleGroup(rules: [.externalDisplay])
+    ]), enabled: true)
+    #expect(gate.heldRuleLabels() == [TriggerRule.externalDisplay.label])
+    #expect(gate.matchingGroupCount(in: gate.ruleStates() ?? []) == 1)
+}

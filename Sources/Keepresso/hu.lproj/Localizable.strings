@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@ csukott fedéllel is ébren maradna, és semmi sem tartaná ébren.";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@ csukott fedéllel is ébren maradna, és semmi sem tartaná ébren, %@.";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "Kapcsolja be ezt, majd lépjen ki, és a Keepresso megkérdezi, hogy előbb kikapcsolja-e.";
+"Group %d" = "%d. csoport";
+"Add group…" = "Csoport hozzáadása…";
+"Move to group" = "Áthelyezés csoportba";
+"of these groups match" = "csoport teljesül";
+"OR" = "VAGY";
+"AND" = "ÉS";
+"%d of %d groups match" = "%2$d csoportból %1$d teljesül";
 "Accent color" = "Kiemelőszín";
 "Clear style" = "Letisztult stílus";
 "Control style" = "Vezérlők stílusa";

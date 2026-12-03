@@ -3,6 +3,81 @@ import KeepressoCore
 
 struct RulesView: View {
     @Bindable var model: AppModel
+    @State private var addingGroup = false
+
+    var body: some View {
+        ForEach(model.groups.indices, id: \.self) { index in
+            if model.groups.count > 1 {
+                if index > 0 {
+                    Text(model.settings.ruleSet.groupCombine == .any ? "OR" : "AND")
+                        .font(.caption.bold()).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text(L("Group %d", index + 1))
+                    Spacer()
+                    Self.modePicker(Binding(
+                        get: { model.groups.indices.contains(index) ? model.groups[index].combine : .any },
+                        set: { mode in model.editGroups { $0.groups[index].combine = mode } }
+                    ))
+                }
+            }
+            RuleGroupEditor(model: model, group: index)
+        }
+        if !model.rules.isEmpty {
+            Button("Add group…") { addingGroup = true }
+                .popover(isPresented: $addingGroup) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        RuleGroupEditor(model: model, group: model.groups.count, didAdd: { addingGroup = false })
+                    }
+                    .padding()
+                }
+        }
+    }
+
+    static func modePicker(_ selection: Binding<CombineMode>) -> some View {
+        Picker("When", selection: selection) {
+            Text("any").tag(CombineMode.any)
+            Text("all").tag(CombineMode.all)
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    static func combineHeader(model: AppModel) -> some View {
+        HStack(spacing: 6) {
+            Text("When")
+            modePicker(Binding(
+                get: { model.settings.ruleSet.combine },
+                set: { mode in model.editGroups { set in
+                    if set.groups.count == 1 { set.groups[0].combine = mode }
+                    else { set.groupCombine = mode }
+                } }
+            ))
+            if model.groups.count > 1 {
+                Text("of these groups match")
+            } else {
+                Text("of these are true:")
+                InfoButton(text: L("\u{201C}any\u{201D} keeps the Mac awake while at least one condition holds, so the rules pile up: add three and any of them is enough. \u{201C}all\u{201D} needs every one true at once, which narrows things down (on AC power and an external display connected means only while docked). Conditions are checked once a second, and Keepresso stops brewing as soon as they stop being met."))
+            }
+        }
+    }
+
+}
+
+private struct RuleGroupEditor: View {
+    @Bindable var model: AppModel
+    let group: Int
+    var didAdd: (() -> Void)?
+    private var rules: [TriggerRule] {
+        model.groups.indices.contains(group) ? model.groups[group].rules : []
+    }
+
+    private func addRule(_ rule: TriggerRule) {
+        model.addRule(rule, to: group)
+        didAdd?()
+    }
+
     @State private var location = LocationAuthorizer()
     @State private var bluetooth = BluetoothAuthorizer()
     @State private var calendar = CalendarAuthorizer()
@@ -30,40 +105,22 @@ struct RulesView: View {
         ("10 minutes", 600),
     ]
 
-    static func combineHeader(model: AppModel) -> some View {
-        HStack(spacing: 6) {
-            Text("When")
-            Picker("", selection: Binding(
-                get: { model.combine },
-                set: { model.combine = $0 }
-            )) {
-                Text("any").tag(CombineMode.any)
-                Text("all").tag(CombineMode.all)
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
-            Text("of these are true:")
-            InfoButton(text: L("\u{201C}any\u{201D} keeps the Mac awake while at least one condition holds, so the rules pile up: add three and any of them is enough. \u{201C}all\u{201D} needs every one true at once, which narrows things down (on AC power and an external display connected means only while docked). Conditions are checked once a second, and Keepresso stops brewing as soon as they stop being met."))
-        }
-    }
-
     // A Group, not a VStack: RulesView sits inside a grouped Form section,
     // and a Group lets the Form explode each top-level view into its own
     // row (a VStack would cram the whole editor into one row and fight the
     // form's row layout).
     var body: some View {
         Group {
-            if model.rules.isEmpty {
+            if rules.isEmpty && didAdd == nil {
                 Text("No conditions yet, so the Mac can sleep.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                ForEach(Array(model.rules.enumerated()), id: \.offset) { index, rule in
+                ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
                     ruleRow(index: index, rule: rule)
                 }
-                if model.rules.contains(where: isAgentRule) {
+                if rules.contains(where: isAgentRule) {
                     ForEach(model.agentSetupTools, id: \.self) { tool in
                         AgentHookConnectionRow(model: model, tool: tool)
                     }
@@ -74,14 +131,14 @@ struct RulesView: View {
             addConditionMenus
             processField
 
-            if model.machineHasBattery {
+            if group == 0 && model.machineHasBattery {
                 Text("Looking for heat? \u{201C}Pause when running hot\u{201D} lives in General \u{25B8} Thermal: a safety net that overrides these rules when the Mac runs hot with the lid closed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onChange(of: model.rules.count) { _, _ in
+        .onChange(of: rules) { _, _ in
             timeEditorIndex = nil
         }
     }
@@ -117,8 +174,21 @@ struct RulesView: View {
                 micOptionsMenu(index: index, micRule: micRule)
             }
 
+            if model.groups.count > 1 {
+                Menu {
+                    ForEach(model.groups.indices.filter { $0 != group }, id: \.self) { target in
+                        Button(L("Group %d", target + 1)) {
+                            model.removeRule(at: index, in: group, movingTo: target)
+                        }
+                        .disabled(model.groups[target].rules.contains(rule))
+                    }
+                } label: { Label("Move to group", systemImage: "arrow.turn.down.right") }
+                .labelStyle(.iconOnly)
+                .fixedSize()
+                .help("Move to group")
+            }
             Button {
-                model.removeRule(at: index)
+                model.removeRule(at: index, in: group)
             } label: {
                 Image(systemName: "minus.circle.fill")
             }
@@ -141,7 +211,7 @@ struct RulesView: View {
             get: { timeEditorIndex == index },
             set: { if !$0 { timeEditorIndex = nil } }
         )) {
-            TimeWindowEditor(rule: windowRule) { model.updateRule(at: index, to: .timeWindow($0)) }
+            TimeWindowEditor(rule: windowRule) { model.updateRule(at: index, in: group, to: .timeWindow($0)) }
         }
     }
 
@@ -149,7 +219,7 @@ struct RulesView: View {
         Menu {
             Picker("Match", selection: Binding(
                 get: { appRule.match },
-                set: { model.updateRule(at: index, to: .app(AppRule(
+                set: { model.updateRule(at: index, in: group, to: .app(AppRule(
                     bundleID: appRule.bundleID, bundlePath: appRule.bundlePath,
                     name: appRule.name, match: $0, grace: appRule.grace))) }
             )) {
@@ -159,7 +229,7 @@ struct RulesView: View {
             Divider()
             Picker("Grace period", selection: Binding(
                 get: { appRule.grace },
-                set: { model.updateRule(at: index, to: .app(AppRule(
+                set: { model.updateRule(at: index, in: group, to: .app(AppRule(
                     bundleID: appRule.bundleID, bundlePath: appRule.bundlePath,
                     name: appRule.name, match: appRule.match, grace: $0))) }
             )) {
@@ -182,9 +252,9 @@ struct RulesView: View {
                     Button {
                         let remaining = micRule.apps.filter { ($0.name ?? $0.bundleID) != name }
                         if remaining.isEmpty {
-                            model.removeRule(at: index)
+                            model.removeRule(at: index, in: group)
                         } else {
-                            model.updateRule(at: index, to: .micInUse(MicInUseRule(apps: remaining)))
+                            model.updateRule(at: index, in: group, to: .micInUse(MicInUseRule(apps: remaining)))
                         }
                     } label: {
                         Label(name, systemImage: "checkmark")
@@ -196,7 +266,7 @@ struct RulesView: View {
                 micAppChoices { apps in
                     let fresh = apps.filter { a in !micRule.apps.contains { $0.bundleID == a.bundleID } }
                     guard !fresh.isEmpty else { return }
-                    model.updateRule(at: index, to: .micInUse(MicInUseRule(apps: micRule.apps + fresh)))
+                    model.updateRule(at: index, in: group, to: .micInUse(MicInUseRule(apps: micRule.apps + fresh)))
                 }
             }
         } label: {
@@ -251,7 +321,7 @@ struct RulesView: View {
                 get: { agentRule.grace },
                 set: {
                     model.updateRule(
-                        at: index,
+                        at: index, in: group,
                         to: .agentActivity(AgentRule(
                             grace: $0,
                             countWaitingAsWorking: agentRule.countWaitingAsWorking
@@ -269,7 +339,7 @@ struct RulesView: View {
                     get: { agentRule.countWaitingAsWorking },
                     set: {
                         model.updateRule(
-                            at: index,
+                            at: index, in: group,
                             to: .agentActivity(AgentRule(
                                 grace: agentRule.grace,
                                 countWaitingAsWorking: $0
@@ -290,7 +360,7 @@ struct RulesView: View {
         Menu {
             Picker("Threshold", selection: Binding(
                 get: { threshold },
-                set: { model.updateRule(at: index, to: .cpuLoad(thresholdPercent: $0)) }
+                set: { model.updateRule(at: index, in: group, to: .cpuLoad(thresholdPercent: $0)) }
             )) {
                 ForEach(Self.cpuThresholds, id: \.self) { percent in
                     Text(L("Above %d%%", percent)).tag(percent)
@@ -308,7 +378,7 @@ struct RulesView: View {
         Menu {
             Picker("Threshold", selection: Binding(
                 get: { kilobytesPerSecond },
-                set: { model.updateRule(at: index, to: .throughput(kilobytesPerSecond: $0)) }
+                set: { model.updateRule(at: index, in: group, to: .throughput(kilobytesPerSecond: $0)) }
             )) {
                 ForEach(Self.throughputThresholds, id: \.self) { kb in
                     Text(L("Above %@", NetworkThroughput.rateLabel(kilobytesPerSecond: kb))).tag(kb)
@@ -377,24 +447,24 @@ struct RulesView: View {
     @ViewBuilder
     private var powerDisplayItems: some View {
         Section("Power") {
-            Button("On AC power") { model.addRule(.powerSource(.onACPower)) }
+            Button("On AC power") { addRule(.powerSource(.onACPower)) }
             if model.machineHasBattery {
-                Button("On battery") { model.addRule(.powerSource(.onBattery)) }
-                Button("Charging") { model.addRule(.powerSource(.charging)) }
+                Button("On battery") { addRule(.powerSource(.onBattery)) }
+                Button("Charging") { addRule(.powerSource(.charging)) }
             }
         }
         Section("Display") {
-            Button("External display connected") { model.addRule(.externalDisplay) }
+            Button("External display connected") { addRule(.externalDisplay) }
         }
     }
 
     @ViewBuilder
     private var networkDevicesItems: some View {
         Section("Network") {
-            Button("VPN connected") { model.addRule(.vpnConnected) }
+            Button("VPN connected") { addRule(.vpnConnected) }
             if location.isAuthorized {
                 if let ssid = model.currentSSID() {
-                    Button(L("On current Wi-Fi (%@)", ssid)) { model.addRule(.wifiSSID(ssid)) }
+                    Button(L("On current Wi-Fi (%@)", ssid)) { addRule(.wifiSSID(ssid)) }
                 } else {
                     Text("No Wi-Fi network joined").foregroundStyle(.secondary)
                 }
@@ -413,7 +483,7 @@ struct RulesView: View {
                     Text("No paired devices").foregroundStyle(.secondary)
                 } else {
                     ForEach(devices, id: \.self) { name in
-                        Button(name) { model.addRule(.bluetoothDevice(name)) }
+                        Button(name) { addRule(.bluetoothDevice(name)) }
                     }
                 }
             } else if bluetooth.canRequest {
@@ -429,14 +499,14 @@ struct RulesView: View {
                 Text("No volumes mounted").foregroundStyle(.secondary)
             } else {
                 ForEach(volumes, id: \.self) { name in
-                    Button(name) { model.addRule(.volumeMounted(name)) }
+                    Button(name) { addRule(.volumeMounted(name)) }
                 }
             }
         }
         Section("Network activity") {
             ForEach(Self.throughputThresholds, id: \.self) { kb in
                 Button(L("Above %@", NetworkThroughput.rateLabel(kilobytesPerSecond: kb))) {
-                    model.addRule(.throughput(kilobytesPerSecond: kb))
+                    addRule(.throughput(kilobytesPerSecond: kb))
                 }
             }
         }
@@ -453,50 +523,50 @@ struct RulesView: View {
                 bundleID: $0.bundleID, bundlePath: $0.bundlePath, name: $0.name, match: .frontmost)) }
         }
         Section("Media") {
-            Button("Camera in use") { model.addRule(.mediaInUse(.camera)) }
-            Button("Microphone in use") { model.addRule(.mediaInUse(.microphone)) }
+            Button("Camera in use") { addRule(.mediaInUse(.camera)) }
+            Button("Microphone in use") { addRule(.mediaInUse(.microphone)) }
             Menu("Microphone in use by app\u{2026}") {
-                micAppChoices { apps in model.addRule(.micInUse(MicInUseRule(apps: apps))) }
+                micAppChoices { apps in addRule(.micInUse(MicInUseRule(apps: apps))) }
             }
             .help("Keeps the Mac awake only while a chosen app is using the microphone, i.e. on a call (Discord, Slack, Zoom, and the like), so an idle browser tab or Voice Memos doesn't. Reads which app holds the mic, no permission needed. If you're on a call now, the app appears under \u{201C}Using the mic now\u{201D}.")
-            Button("Audio playing") { model.addRule(.audioPlaying) }
+            Button("Audio playing") { addRule(.audioPlaying) }
         }
         Section("Gaming") {
-            Button("Playing a game") { model.addRule(.gaming) }
+            Button("Playing a game") { addRule(.gaming) }
                 .help("Counts only while a game (or a cloud-gaming app) is the active window, not just running in the background. Keeps holding for 5 minutes after you switch away.")
-            Button("Game controller connected") { model.addRule(.controllerConnected) }
+            Button("Game controller connected") { addRule(.controllerConnected) }
                 .help("Counts while any game controller is connected, wired or Bluetooth. Rides out a brief reconnect for half a minute.")
-            Button("Steam is downloading") { model.addRule(.steamDownload) }
+            Button("Steam is downloading") { addRule(.steamDownload) }
                 .help("Counts while Steam is actively downloading or updating a game in any of its libraries, and lets the Mac sleep once the download finishes or is paused. Reads Steam's own bookkeeping, no permission needed.")
         }
         Section("AI agents") {
-            Button("AI agent is working") { model.addRule(.agentActivity(AgentRule())) }
+            Button("AI agent is working") { addRule(.agentActivity(AgentRule())) }
                 .help("Keeps the Mac awake while a coding-agent session (claude, codex, gemini, aider, and the like) is actively working, judged by its CPU use, and lets it sleep once every session has gone idle for the grace period. The menu lists each detected session. A freshly started session can take a few seconds to read as working.")
         }
         Section("Process is running") {
             ForEach(Self.processPresets, id: \.self) { name in
-                Button(name) { model.addRule(.process(name)) }
+                Button(name) { addRule(.process(name)) }
             }
         }
         Section("Downloads") {
-            Button("Watch a folder for downloads\u{2026}") { model.chooseDownloadFolder() }
+            Button("Watch a folder for downloads\u{2026}") { if let url = model.chooseDownloadFolder() { addRule(.downloadInFolder(url)) } }
                 .help("Keeps the Mac awake while a partial-download file (.crdownload, .download, .part, and the like) exists in the chosen folder, then lets it sleep once the download finishes. Holds for 30 seconds between files in a batch.")
         }
         Section("CPU load") {
             ForEach(Self.cpuThresholds, id: \.self) { percent in
-                Button(L("Above %d%%", percent)) { model.addRule(.cpuLoad(thresholdPercent: percent)) }
+                Button(L("Above %d%%", percent)) { addRule(.cpuLoad(thresholdPercent: percent)) }
             }
         }
         Section("Schedule") {
             Button("Work hours (weekdays 9:00-18:00)") {
-                model.addRule(.timeWindow(TimeWindowRule(
+                addRule(.timeWindow(TimeWindowRule(
                     startMinutes: 9 * 60, endMinutes: 18 * 60, weekdays: [2, 3, 4, 5, 6])))
             }
             Button("Overnight (22:00-6:00)") {
-                model.addRule(.timeWindow(TimeWindowRule(startMinutes: 22 * 60, endMinutes: 6 * 60)))
+                addRule(.timeWindow(TimeWindowRule(startMinutes: 22 * 60, endMinutes: 6 * 60)))
             }
             if calendar.isAuthorized {
-                Button("During calendar events") { model.addRule(.calendarEvent) }
+                Button("During calendar events") { addRule(.calendarEvent) }
             } else if calendar.canRequest {
                 Button("Allow calendar access\u{2026}") { calendar.request() }
             } else {
@@ -519,7 +589,7 @@ struct RulesView: View {
     private func addProcess() {
         let name = processQuery.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        model.addRule(.process(name))
+        addRule(.process(name))
         processQuery = ""
     }
 
@@ -530,7 +600,7 @@ struct RulesView: View {
             Text("No apps running").foregroundStyle(.secondary)
         } else {
             ForEach(apps) { app in
-                Button(app.name) { model.addRule(make(app)) }
+                Button(app.name) { addRule(make(app)) }
             }
         }
     }

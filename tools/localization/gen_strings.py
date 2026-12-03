@@ -64,6 +64,7 @@ from catalog_v121_app_windows import APP as V121_APP_WINDOWS
 from catalog_v121_core import CORE as V121_CORE
 from catalog_v122_quit_sleep import APP as V122_QUIT_SLEEP_APP, CORE as V122_QUIT_SLEEP_CORE
 from catalog_v125_battery_resume import CORE as V125_BATTERY_RESUME_CORE
+from catalog_groups import APP as GROUPS_APP
 from catalog_menu_customization import APP as MENU_CUSTOMIZATION_APP
 from catalog_connectivity import APP as CONNECTIVITY_APP, CORE as CONNECTIVITY_CORE
 from catalog_notifications import APP as NOTIFICATIONS_APP
@@ -99,6 +100,7 @@ def merge_extra_langs():
     APP.update(V122_QUIT_SLEEP_APP)
     CORE.update(V122_QUIT_SLEEP_CORE)
     CORE.update(V125_BATTERY_RESUME_CORE)
+    APP.update(GROUPS_APP)
     APP.update(MENU_CUSTOMIZATION_APP)
     APP.update(CONNECTIVITY_APP)
     CORE.update(CONNECTIVITY_CORE)

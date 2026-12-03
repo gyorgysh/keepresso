@@ -94,3 +94,29 @@ private final class FakeNetwork: NetworkMonitoring {
     monitor.current = NetworkSnapshot(ssid: nil)
     #expect(trigger.isSatisfied() == false)
 }
+
+@Test func groupedEngineTruthTable() {
+    for inner in CombineMode.allCases {
+        for outer in CombineMode.allCases {
+            for bits in 0..<8 {
+                let a = bits & 1 != 0, b = bits & 2 != 0, c = bits & 4 != 0
+                let triggers = [StubTrigger(a), StubTrigger(b), StubTrigger(c)]
+                let engine = TriggerEngine(triggers: triggers)
+                engine.configure(RuleSet(groups: [
+                    RuleGroup(combine: inner, rules: [.externalDisplay, .gaming]),
+                    RuleGroup(rules: [.audioPlaying])
+                ], groupCombine: outer))
+                engine.tick()
+                let first = inner == .any ? a || b : a && b
+                #expect(engine.isSatisfied() == (outer == .any ? first || c : first && c))
+                #expect(triggers.allSatisfy { $0.tickCount == 1 })
+            }
+        }
+    }
+}
+
+@Test func emptyGroupCannotSatisfyAll() {
+    let engine = TriggerEngine(triggers: [StubTrigger(true)])
+    engine.configure(RuleSet(groups: [RuleGroup(combine: .all), RuleGroup(rules: [.gaming])], groupCombine: .all))
+    #expect(!engine.isSatisfied())
+}

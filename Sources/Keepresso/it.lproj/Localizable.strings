@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@ rimarrebbe sveglio con il coperchio chiuso senza che nulla lo gestisca.";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@ rimarrebbe sveglio con il coperchio chiuso senza che nulla lo gestisca, %@.";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "Attiva questa opzione e poi esci: Keepresso chiederà se disattivarla prima.";
+"Group %d" = "Gruppo %d";
+"Add group…" = "Aggiungi gruppo…";
+"Move to group" = "Sposta nel gruppo";
+"of these groups match" = "di questi gruppi corrispondono";
+"OR" = "OPPURE";
+"AND" = "E";
+"%d of %d groups match" = "%d gruppi su %d corrispondono";
 "Accent color" = "Colore di accento";
 "Clear style" = "Stile essenziale";
 "Control style" = "Stile dei controlli";

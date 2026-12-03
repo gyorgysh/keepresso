@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@는 덮개를 닫은 채로 깨어 있게 유지되며, 관리하는 항목이 없습니다.";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@는 덮개를 닫은 채로 깨어 있게 유지되며, 관리하는 항목이 없습니다(%@).";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "이것을 켜고 종료하면 Keepresso가 먼저 끌지 여부를 묻습니다.";
+"Group %d" = "그룹 %d";
+"Add group…" = "그룹 추가…";
+"Move to group" = "그룹으로 이동";
+"of these groups match" = "그룹이 일치할 때";
+"OR" = "또는";
+"AND" = "그리고";
+"%d of %d groups match" = "%2$d개 그룹 중 %1$d개 일치";
 "Accent color" = "강조 색상";
 "Clear style" = "간결한 스타일";
 "Control style" = "컨트롤 스타일";

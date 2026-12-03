@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@ would stay awake with the lid shut and nothing managing it.";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@ would stay awake with the lid shut and nothing managing it, %@.";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "Turn this on and then quit, and Keepresso asks whether to turn it off first.";
+"Group %d" = "Group %d";
+"Add group…" = "Add group…";
+"Move to group" = "Move to group";
+"of these groups match" = "of these groups match";
+"OR" = "OR";
+"AND" = "AND";
+"%d of %d groups match" = "%d of %d groups match";
 "Accent color" = "Accent color";
 "Clear style" = "Clear style";
 "Control style" = "Control style";

@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@, kapak kapalıyken ve onu yöneten hiçbir şey yokken uyanık kalırdı.";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@, kapak kapalıyken ve onu yöneten hiçbir şey yokken uyanık kalırdı, %@.";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "Bunu açıp sonra çık, Keepresso önce kapatıp kapatmayacağını sorar.";
+"Group %d" = "Grup %d";
+"Add group…" = "Grup ekle…";
+"Move to group" = "Gruba taşı";
+"of these groups match" = "grup eşleştiğinde";
+"OR" = "VEYA";
+"AND" = "VE";
+"%d of %d groups match" = "%2$d gruptan %1$d tanesi eşleşti";
 "Accent color" = "Vurgu rengi";
 "Clear style" = "Sade stil";
 "Control style" = "Kontrol stili";

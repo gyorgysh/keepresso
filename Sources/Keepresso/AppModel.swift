@@ -172,8 +172,8 @@ final class AppModel {
         }
         applyTriggerGate()
         session.triggerDescriber = { [weak self] in
-            guard let states = self?.ruleStates() else { return nil }
-            let held = states.filter(\.satisfied).map(\.rule.label)
+            guard let self, let states = self.ruleStates() else { return nil }
+            let held = self.gate.contributingRules(in: states).map(\.label)
             return held.isEmpty ? nil : held.joined(separator: ", ")
         }
     }
@@ -470,32 +470,41 @@ final class AppModel {
         applyTriggerGate()
     }
 
-    var combine: CombineMode {
-        get { settings.ruleSet.combine }
-        set { settings.ruleSet.combine = newValue; applyTriggerGate(); persist() }
-    }
-
     var rules: [TriggerRule] { settings.ruleSet.rules }
+    var groups: [RuleGroup] { settings.ruleSet.groups }
 
-    func addRule(_ rule: TriggerRule) {
-        guard !settings.ruleSet.rules.contains(rule) else { return }
-        settings.ruleSet.rules.append(rule)
+    func editGroups(_ edit: (inout RuleSet) -> Void) {
+        edit(&settings.ruleSet)
         applyTriggerGate()
         persist()
     }
 
-    func removeRule(at index: Int) {
-        guard settings.ruleSet.rules.indices.contains(index) else { return }
-        settings.ruleSet.rules.remove(at: index)
-        applyTriggerGate()
-        persist()
+    func addRule(_ rule: TriggerRule, to group: Int) {
+        guard group == groups.count || groups.indices.contains(group) else { return }
+        editGroups { set in
+            if group == set.groups.count {
+                set.groups.append(RuleGroup(rules: [rule]))
+            } else if !set.groups[group].rules.contains(rule) {
+                set.groups[group].rules.append(rule)
+            }
+        }
     }
 
-    func updateRule(at index: Int, to rule: TriggerRule) {
-        guard settings.ruleSet.rules.indices.contains(index) else { return }
-        settings.ruleSet.rules[index] = rule
-        applyTriggerGate()
-        persist()
+    func removeRule(at index: Int, in group: Int, movingTo destination: Int? = nil) {
+        guard groups.indices.contains(group), groups[group].rules.indices.contains(index) else { return }
+        editGroups { set in
+            let rule = set.groups[group].rules.remove(at: index)
+            if let destination { set.groups[destination].rules.append(rule) }
+            if set.groups.count > 1, set.groups[group].rules.isEmpty {
+                set.groups.remove(at: group)
+                if set.groups.count == 1 { set.groupCombine = .any }
+            }
+        }
+    }
+
+    func updateRule(at index: Int, in group: Int, to rule: TriggerRule) {
+        guard groups.indices.contains(group), groups[group].rules.indices.contains(index) else { return }
+        editGroups { $0.groups[group].rules[index] = rule }
     }
 
     /// Prompt for a folder to watch for in-progress downloads and add a rule for
@@ -503,7 +512,7 @@ final class AppModel {
     /// never on window open; picking a folder grants access with no permission
     /// prompt (the app is unsandboxed, so the plain URL persists). Cancelling
     /// adds nothing.
-    func chooseDownloadFolder() {
+    func chooseDownloadFolder() -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -511,8 +520,8 @@ final class AppModel {
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         panel.prompt = L("Watch")
         panel.message = L("Keep awake while downloads are in progress in this folder.")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        addRule(.downloadInFolder(url))
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return url
     }
 
     func pickApplication() -> (name: String, bundleID: String)? {
@@ -551,8 +560,7 @@ final class AppModel {
 
     private func applyTriggerGate() {
         gate.rebuild(
-            rules: settings.ruleSet.rules,
-            combine: settings.ruleSet.combine,
+            ruleSet: settings.ruleSet,
             enabled: settings.triggersEnabled
         )
         session.triggerGate = (settings.triggersEnabled && !triggersPaused) ? gate.engine : nil
@@ -566,6 +574,9 @@ final class AppModel {
         guard let states = ruleStates(), !states.isEmpty else { return nil }
         func conditions(_ count: Int) -> String {
             L(count == 1 ? "%d condition" : "%d conditions", count)
+        }
+        if groups.count > 1 {
+            return L("%d of %d groups match", gate.matchingGroupCount(in: states), groups.count)
         }
         if session.isActive {
             let held = states.filter(\.satisfied).count

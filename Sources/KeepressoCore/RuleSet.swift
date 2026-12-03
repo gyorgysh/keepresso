@@ -226,9 +226,8 @@ public struct MicInUseRule: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// A named set of trigger rules plus how they combine, the persisted shape of
-/// a trigger configuration.
-public struct RuleSet: Codable, Equatable, Sendable {
+/// Conditions evaluated together using a single operator.
+public struct RuleGroup: Codable, Equatable, Sendable {
     /// OR (any) or AND (all). Defaults to OR.
     public var combine: CombineMode
     /// The conditions in this set, in display order.
@@ -257,6 +256,46 @@ public struct RuleSet: Codable, Equatable, Sendable {
             }
         }
         rules = decoded
+    }
+}
+
+/// The outer operator joins groups. A single group uses the original flat wire format.
+public struct RuleSet: Codable, Equatable, Sendable {
+    public var groups: [RuleGroup]
+    public var groupCombine: CombineMode
+
+    public var rules: [TriggerRule] { groups.flatMap(\.rules) }
+    public var combine: CombineMode { groups.count == 1 ? groups[0].combine : groupCombine }
+
+    public init(combine: CombineMode = .any, rules: [TriggerRule] = []) {
+        self.init(groups: [RuleGroup(combine: combine, rules: rules)])
+    }
+
+    public init(groups: [RuleGroup], groupCombine: CombineMode = .any) {
+        self.groups = groups.isEmpty ? [RuleGroup()] : groups
+        self.groupCombine = self.groups.count > 1 ? groupCombine : .any
+    }
+
+    private enum CodingKeys: String, CodingKey { case groups, groupCombine }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if container.contains(.groups) {
+            self.init(groups: try container.decode([RuleGroup].self, forKey: .groups),
+                      groupCombine: try container.decodeIfPresent(CombineMode.self, forKey: .groupCombine) ?? .any)
+        } else {
+            self.init(groups: [try RuleGroup(from: decoder)])
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        if groups.count == 1 {
+            try groups[0].encode(to: encoder)
+        } else {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(groups, forKey: .groups)
+            try container.encode(groupCombine, forKey: .groupCombine)
+        }
     }
 
     /// An empty rule set (which a ``TriggerEngine`` treats as "never fire").
@@ -460,6 +499,8 @@ public struct TriggerFactory {
 
     /// Build a combined engine for a whole rule set.
     public func makeEngine(from ruleSet: RuleSet) -> TriggerEngine {
-        TriggerEngine(combine: ruleSet.combine, triggers: ruleSet.rules.map(makeTrigger))
+        let engine = TriggerEngine(triggers: ruleSet.rules.map(makeTrigger))
+        engine.configure(ruleSet)
+        return engine
     }
 }

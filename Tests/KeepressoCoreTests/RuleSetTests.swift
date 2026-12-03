@@ -344,3 +344,14 @@ private final class ConstWorkspace: WorkspaceMonitoring {
     #expect(decoded.combine == .all)
     #expect(decoded.rules == [.gaming, .audioPlaying])
 }
+
+@Test func flatRulesMigrateAndGroupsRoundTripInPresets() throws {
+    let data = Data(#"{"combine":"all","rules":[{"externalDisplay":{}},{"gaming":{}}]}"#.utf8)
+    let flat = try JSONDecoder().decode(RuleSet.self, from: data)
+    #expect(flat.groups == [RuleGroup(combine: .all, rules: [.externalDisplay, .gaming])])
+    let grouped = RuleSet(groups: flat.groups + [RuleGroup(rules: [.audioPlaying])], groupCombine: .all)
+    var settings = KeepressoSettings.default
+    settings.ruleSet = grouped
+    settings.presets = [Preset(name: "Desk", ruleSet: grouped)]
+    #expect(try SettingsTransfer.importSettings(from: SettingsTransfer.exportData(settings)) == settings)
+}

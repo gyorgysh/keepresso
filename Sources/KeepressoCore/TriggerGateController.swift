@@ -36,10 +36,13 @@ public final class TriggerGateController {
     /// every unchanged rule keeps its existing trigger, so an in-flight grace
     /// window survives edits to other rules. `enabled` false tears it down.
     public func rebuild(rules: [TriggerRule], combine: CombineMode, enabled: Bool) {
+        rebuild(ruleSet: RuleSet(combine: combine, rules: rules), enabled: enabled)
+    }
+
+    public func rebuild(ruleSet: RuleSet, enabled: Bool) {
+        let rules = ruleSet.rules
         if enabled {
-            if let engine, engineRules == rules {
-                engine.combine = combine
-            } else {
+            if engine == nil || engineRules != rules {
                 var reusable: [TriggerRule: [Trigger]] = [:]
                 if let engine {
                     for (rule, trigger) in zip(engineRules, engine.triggers) {
@@ -54,9 +57,10 @@ public final class TriggerGateController {
                     }
                     return factory.makeTrigger(for: rule)
                 }
-                engine = TriggerEngine(combine: combine, triggers: triggers)
+                engine = TriggerEngine(triggers: triggers)
                 engineRules = rules
             }
+            engine?.configure(ruleSet)
         } else {
             engine = nil
             engineRules = []
@@ -103,6 +107,23 @@ public final class TriggerGateController {
         return states
     }
 
+    public func contributingRules(in states: [RuleState]) -> [TriggerRule] {
+        contributingRules(satisfied: states.map(\.satisfied))
+    }
+
+    private func contributingRules(satisfied: [Bool]) -> [TriggerRule] {
+        guard let engine else { return [] }
+        let ranges = engine.matchingGroupRanges(satisfied)
+        if engine.combine == .all && ranges.count != engine.groupCount { return [] }
+        return ranges.flatMap { range in
+            range.compactMap { satisfied[$0] ? engineRules[$0] : nil }
+        }
+    }
+
+    public func matchingGroupCount(in states: [RuleState]) -> Int {
+        engine?.matchingGroupRanges(states.map(\.satisfied)).count ?? 0
+    }
+
     private var heldLabelsCache: (labels: [String], at: Date)?
     /// How long ``heldRuleLabels()`` reuses its answer, so status costs at
     /// most one pass over the rules every few seconds.
@@ -121,13 +142,14 @@ public final class TriggerGateController {
         if let cache = heldLabelsCache, instant.timeIntervalSince(cache.at) < Self.heldLabelsTTL {
             return cache.labels
         }
-        let held: [TriggerRule]
+        let satisfied: [Bool]
         if let cachedAt, let cachedStates, instant.timeIntervalSince(cachedAt) < Self.ttl {
-            held = cachedStates.filter(\.satisfied).map(\.rule)
+            satisfied = cachedStates.map(\.satisfied)
         } else {
-            held = zip(engineRules, engine.triggers).filter { $0.1.isSatisfied() }.map(\.0)
+            satisfied = engine.triggers.map { $0.isSatisfied() }
         }
-        let labels = held.filter { $0.requiredPermission == nil }.map(\.label)
+        let labels = contributingRules(satisfied: satisfied)
+            .filter { $0.requiredPermission == nil }.map(\.label)
         heldLabelsCache = (labels, instant)
         return labels
     }

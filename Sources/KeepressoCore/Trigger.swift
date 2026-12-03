@@ -316,9 +316,33 @@ public final class TriggerEngine: TriggerEvaluating {
         self.triggers = triggers
     }
 
-    /// Advance every trigger once, unconditionally. Called once per reconcile
-    /// before ``isSatisfied()`` so a stateful trigger steps at a fixed cadence
-    /// even when the short-circuiting combine below wouldn't have read it.
+    private var groups: [(mode: CombineMode, indices: Range<Int>)] = []
+
+    func configure(_ ruleSet: RuleSet) {
+        combine = ruleSet.combine
+        groups = []
+        guard ruleSet.groups.count > 1 else { return }
+        var offset = 0
+        for group in ruleSet.groups {
+            let end = offset + group.rules.count
+            groups.append((group.combine, offset..<end))
+            offset = end
+        }
+    }
+
+    var groupCount: Int { max(groups.count, 1) }
+
+    func matchingGroupRanges(_ satisfied: [Bool]) -> [Range<Int>] {
+        guard satisfied.count == triggers.count else { return [] }
+        if groups.isEmpty {
+            return combine.matches(satisfied, where: { $0 }) ? [satisfied.indices] : []
+        }
+        return groups.compactMap { group in
+            group.mode.matches(group.indices) { satisfied[$0] } ? group.indices : nil
+        }
+    }
+
+    /// Advance every leaf even when the combined decision short-circuits.
     public func tick() {
         for trigger in triggers { trigger.tick() }
     }
@@ -326,10 +350,21 @@ public final class TriggerEngine: TriggerEvaluating {
     /// The combined decision, a pure read of the state ``tick()`` advanced. Safe
     /// to short-circuit: every trigger already stepped in ``tick()``.
     public func isSatisfied() -> Bool {
-        guard !triggers.isEmpty else { return false }
-        switch combine {
-        case .any: return triggers.contains { $0.isSatisfied() }
-        case .all: return triggers.allSatisfy { $0.isSatisfied() }
+        if groups.isEmpty {
+            return combine.matches(triggers) { $0.isSatisfied() }
+        }
+        return combine.matches(groups) { group in
+            group.mode.matches(group.indices) { triggers[$0].isSatisfied() }
+        }
+    }
+}
+
+extension CombineMode {
+    func matches<C: Collection>(_ values: C, where predicate: (C.Element) -> Bool) -> Bool {
+        guard !values.isEmpty else { return false }
+        switch self {
+        case .any: return values.contains(where: predicate)
+        case .all: return values.allSatisfy(predicate)
         }
     }
 }

@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@ останется активным с закрытой крышкой без какого-либо управления.";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@ останется активным с закрытой крышкой без какого-либо управления (%@).";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "Включите это, а затем завершите работу: Keepresso спросит, нужно ли сначала его выключить.";
+"Group %d" = "Группа %d";
+"Add group…" = "Добавить группу…";
+"Move to group" = "Переместить в группу";
+"of these groups match" = "из этих групп совпадают";
+"OR" = "ИЛИ";
+"AND" = "И";
+"%d of %d groups match" = "Совпало групп: %d из %d";
 "Accent color" = "Акцентный цвет";
 "Clear style" = "Сдержанный стиль";
 "Control style" = "Стиль элементов управления";

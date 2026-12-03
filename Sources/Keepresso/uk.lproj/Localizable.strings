@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@ залишався б активним із закритою кришкою без жодного керування.";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@ залишався б активним із закритою кришкою без жодного керування, %@.";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "Увімкни це, а потім вийди, і Keepresso спочатку запитає, чи вимкнути це.";
+"Group %d" = "Група %d";
+"Add group…" = "Додати групу…";
+"Move to group" = "Перемістити до групи";
+"of these groups match" = "із цих груп збігаються";
+"OR" = "АБО";
+"AND" = "І";
+"%d of %d groups match" = "Збіглося груп: %d із %d";
 "Accent color" = "Акцентний колір";
 "Clear style" = "Стриманий стиль";
 "Control style" = "Стиль елементів керування";

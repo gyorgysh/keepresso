@@ -796,6 +796,13 @@
 "%@ would stay awake with the lid shut and nothing managing it." = "%@ は蓋を閉じたままスリープ防止状態になりますが、管理するものは何もありません。";
 "%@ would stay awake with the lid shut and nothing managing it, %@." = "%@ は蓋を閉じたままスリープ防止状態になりますが、管理するものは何もありません（%@）。";
 "Turn this on and then quit, and Keepresso asks whether to turn it off first." = "これをオンにしてから終了すると、Keepresso が先にオフにするかどうかを確認します。";
+"Group %d" = "グループ %d";
+"Add group…" = "グループを追加…";
+"Move to group" = "グループに移動";
+"of these groups match" = "のグループが一致";
+"OR" = "または";
+"AND" = "かつ";
+"%d of %d groups match" = "%2$d グループ中 %1$d 件が一致";
 "Accent color" = "アクセントカラー";
 "Clear style" = "シンプルなスタイル";
 "Control style" = "操作のスタイル";
