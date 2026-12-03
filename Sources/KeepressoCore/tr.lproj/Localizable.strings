@@ -268,6 +268,8 @@
 "on battery at %d%%" = "pilde, %d%% seviyesinde";
 "Resumed, battery recovered" = "Devam edildi, pil toparlandı";
 "Resumed, temperature recovered" = "Devam edildi, sıcaklık normale döndü";
+"%@ Focus is on" = "%@ Odağı açık";
+"%@ Focus is off" = "%@ Odağı kapalı";
 "Save the hotspot password first." = "Önce erişim noktası parolasını kaydedin.";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "Erişim noktası bulunamadı. Telefonunuzda kişisel erişim noktasını açın.";
 "Allow Location access to find Wi-Fi networks." = "Wi-Fi ağlarını bulmak için konum erişimine izin verin.";

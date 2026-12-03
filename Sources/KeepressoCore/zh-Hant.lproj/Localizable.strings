@@ -268,6 +268,8 @@
 "on battery at %d%%" = "使用電池，電量為 %d%%";
 "Resumed, battery recovered" = "已恢復，電量已恢復";
 "Resumed, temperature recovered" = "已恢復，溫度已恢復";
+"%@ Focus is on" = "「%@專注模式」已開啟";
+"%@ Focus is off" = "「%@專注模式」已關閉";
 "Save the hotspot password first." = "請先儲存熱點密碼。";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "找不到熱點。請在手機上開啟個人熱點。";
 "Allow Location access to find Wi-Fi networks." = "允許位置取用以尋找 Wi-Fi 網路。";

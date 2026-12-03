@@ -32,6 +32,7 @@ public enum TriggerRule: Codable, Equatable, Hashable, Sendable {
     case agentActivity(AgentRule)
     case controllerConnected
     case steamDownload
+    case focus(FocusRule)
 
     /// A human-readable summary for the rules UI.
     public var label: String {
@@ -58,8 +59,15 @@ public enum TriggerRule: Codable, Equatable, Hashable, Sendable {
             return L("Downloading in \u{201C}%@\u{201D}", url.lastPathComponent)
         case .agentActivity(let rule): return rule.label
         case .controllerConnected:    return L("Game controller connected")
+        case .focus(let rule):       return rule.label
         case .steamDownload:          return L("Steam is downloading")
         }
+    }
+
+    /// Labels exported to local automation must omit sensitive system activity.
+    public var canPublishLabel: Bool {
+        if case .focus = self { return false }
+        return requiredPermission == nil
     }
 
     /// A system privacy permission a rule needs before it can evaluate.
@@ -281,7 +289,9 @@ public struct RuleSet: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if container.contains(.groups) {
-            self.init(groups: try container.decode([RuleGroup].self, forKey: .groups),
+            // A group whose rules this version cannot read would otherwise never match.
+            let groups = try container.decode([RuleGroup].self, forKey: .groups).filter { !$0.rules.isEmpty }
+            self.init(groups: groups,
                       groupCombine: try container.decodeIfPresent(CombineMode.self, forKey: .groupCombine) ?? .any)
         } else {
             self.init(groups: [try RuleGroup(from: decoder)])
@@ -295,8 +305,14 @@ public struct RuleSet: Codable, Equatable, Sendable {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(groups, forKey: .groups)
             try container.encode(groupCombine, forKey: .groupCombine)
+            // Versions before groups read only this flat list, so a downgrade keeps every condition.
+            var legacy = encoder.container(keyedBy: LegacyCodingKeys.self)
+            try legacy.encode(CombineMode.any, forKey: .combine)
+            try legacy.encode(rules, forKey: .rules)
         }
     }
+
+    private enum LegacyCodingKeys: String, CodingKey { case combine, rules }
 
     /// An empty rule set (which a ``TriggerEngine`` treats as "never fire").
     public static let empty = RuleSet()
@@ -329,6 +345,7 @@ public struct TriggerFactory {
     private let downloads: DownloadFolderScanning
     private let agents: AgentActivityMonitoring
     private let controllers: ControllerMonitoring
+    private let focus: FocusMonitoring
     private let steam: SteamDownloadMonitoring
     private let now: () -> Date
     private let agentMonitor: PSAgentActivityMonitor?
@@ -351,6 +368,7 @@ public struct TriggerFactory {
         downloads: DownloadFolderScanning = FileManagerDownloadScanner(),
         agents: AgentActivityMonitoring? = nil,
         controllers: ControllerMonitoring = GCControllerMonitor(),
+        focus: FocusMonitoring = FocusObservations(),
         steam: SteamDownloadMonitoring = FileSteamDownloadMonitor(),
         now: @escaping () -> Date = Date.init
     ) {
@@ -385,6 +403,7 @@ public struct TriggerFactory {
         self.agents = resolvedAgents
         self.agentMonitor = resolvedMonitor
         self.controllers = controllers
+        self.focus = focus
         self.steam = steam
         self.now = now
     }
@@ -488,6 +507,8 @@ public struct TriggerFactory {
                 grace: ControllerTrigger.releaseGrace,
                 now: now
             )
+        case .focus(let rule):
+            return FocusTrigger(rule: rule, monitor: focus)
         case .steamDownload:
             return GracePeriodTrigger(
                 wrapping: SteamDownloadTrigger(monitor: steam),

@@ -81,6 +81,16 @@ private struct RuleGroupEditor: View {
     @State private var location = LocationAuthorizer()
     @State private var bluetooth = BluetoothAuthorizer()
     @State private var calendar = CalendarAuthorizer()
+    private enum FocusEditor: Identifiable {
+        case add
+        case edit(Int, FocusRule)
+        var id: Int {
+            if case .edit(let index, _) = self { return index }
+            return -1
+        }
+    }
+
+    @State private var focusEditor: FocusEditor?
     @State private var processQuery = ""
     @State private var timeEditorIndex: Int?
 
@@ -129,6 +139,17 @@ private struct RuleGroupEditor: View {
             }
 
             addConditionMenus
+                .sheet(item: $focusEditor) { editor in
+                    switch editor {
+                    case .add:
+                        FocusRuleEditor(connection: model.focus) { addRule(.focus($0)) }
+                    case .edit(let index, let original):
+                        FocusRuleEditor(connection: model.focus, original: original) { updated in
+                            guard rules.indices.contains(index), rules[index] == .focus(original) else { return }
+                            model.updateRule(at: index, in: group, to: .focus(updated))
+                        }
+                    }
+                }
             processField
 
             if group == 0 && model.machineHasBattery {
@@ -155,6 +176,16 @@ private struct RuleGroupEditor: View {
                 .truncationMode(.middle)
             Spacer(minLength: 4)
 
+            if case .focus(let saved) = rule {
+                if model.focus.observations.matches(saved) == nil {
+                    Text("Waiting for a Focus reading").font(.caption2).foregroundStyle(.secondary)
+                }
+                Button { focusEditor = .edit(index, saved) } label: {
+                    Label("Focus", systemImage: "slider.horizontal.3")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+            }
             if case .app(let appRule) = rule {
                 appOptionsMenu(index: index, appRule: appRule)
             }
@@ -514,6 +545,7 @@ private struct RuleGroupEditor: View {
 
     @ViewBuilder
     private var appsActivityItems: some View {
+        Button("Focus…") { focusEditor = .add }
         Section("App is running") {
             appButtons { .app(AppRule(
                 bundleID: $0.bundleID, bundlePath: $0.bundlePath, name: $0.name, match: .running)) }
@@ -626,6 +658,7 @@ private struct RuleGroupEditor: View {
         case .calendarEvent:           return "calendar"
         case .gaming:                  return "gamecontroller"
         case .controllerConnected:     return "gamecontroller.fill"
+        case .focus:                  return "moon.fill"
         case .steamDownload:           return "arrow.down.app"
         case .throughput:              return "arrow.up.arrow.down"
         case .downloadInFolder:        return "arrow.down.circle"

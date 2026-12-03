@@ -8,6 +8,7 @@ import KeepressoCore
 @MainActor
 @Observable
 final class AppModel {
+    let focus: FocusConnection
     let session: SessionController
     let disk: DiskKeepAliveController
     let closedDisplay: ClosedDisplayController
@@ -59,11 +60,13 @@ final class AppModel {
 
     init(
         store: SettingsStore = UserDefaultsSettingsStore(),
-        factory: TriggerFactory = TriggerFactory(),
+        factory: TriggerFactory? = nil,
         appUpdatedSinceLastRun: Bool = false
     ) {
         self.store = store
-        self.gate = TriggerGateController(factory: factory)
+        let focus = FocusConnection()
+        self.focus = focus
+        self.gate = TriggerGateController(factory: factory ?? TriggerFactory(focus: focus.observations))
         let notifier = UserNotificationReminder()
         self.notifier = notifier
         let helperClient = XPCHelperClient()
@@ -546,6 +549,7 @@ final class AppModel {
     @ObservationIgnored private var lastProcessWakeTime: UInt64?
 
     func invalidateSleepingObservations() {
+        focus.invalidate()
         gate.invalidateProcessObservations()
     }
 
@@ -555,10 +559,23 @@ final class AppModel {
             lastProcessWakeTime = wakeTime
             if !isFirstReading { invalidateSleepingObservations() }
         }
+        if tracksFocus { focus.refresh(needsReader: tracksFocusOff) }
         return gate.triggerObservationsReady()
     }
 
+    private var tracksFocus = false
+    /// Only an "is off" rule needs the Shortcuts reader, so "is on" rules never launch it.
+    private var tracksFocusOff = false
+
     private func applyTriggerGate() {
+        let focusRules = rules.compactMap { rule -> FocusRule? in
+            if case .focus(let focusRule) = rule { return focusRule }
+            return nil
+        }
+        let wasTracking = tracksFocus
+        tracksFocus = settings.triggersEnabled && !triggersPaused && !focusRules.isEmpty
+        tracksFocusOff = tracksFocus && focusRules.contains { !$0.isOn }
+        if wasTracking && !tracksFocus { focus.invalidate() }
         gate.rebuild(
             ruleSet: settings.ruleSet,
             enabled: settings.triggersEnabled

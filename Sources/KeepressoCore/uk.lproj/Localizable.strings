@@ -268,6 +268,8 @@
 "on battery at %d%%" = "від акумулятора на %d%%";
 "Resumed, battery recovered" = "Поновлено, заряд відновлено";
 "Resumed, temperature recovered" = "Поновлено, температура в нормі";
+"%@ Focus is on" = "Режим зосередження «%@» увімкнено";
+"%@ Focus is off" = "Режим зосередження «%@» вимкнено";
 "Save the hotspot password first." = "Спочатку збережіть пароль точки доступу.";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "Точку доступу не знайдено. Увімкніть режим модема на телефоні.";
 "Allow Location access to find Wi-Fi networks." = "Дозвольте доступ до геопозиції для пошуку мереж Wi-Fi.";

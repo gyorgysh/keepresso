@@ -149,7 +149,7 @@ public final class TriggerGateController {
             satisfied = engine.triggers.map { $0.isSatisfied() }
         }
         let labels = contributingRules(satisfied: satisfied)
-            .filter { $0.requiredPermission == nil }.map(\.label)
+            .filter(\.canPublishLabel).map(\.label)
         heldLabelsCache = (labels, instant)
         return labels
     }

@@ -268,6 +268,8 @@
 "on battery at %d%%" = "na baterii przy %d%%";
 "Resumed, battery recovered" = "Wznowiono, poziom baterii w normie";
 "Resumed, temperature recovered" = "Wznowiono, temperatura w normie";
+"%@ Focus is on" = "Tryb skupienia %@ jest włączony";
+"%@ Focus is off" = "Tryb skupienia %@ jest wyłączony";
 "Save the hotspot password first." = "Najpierw zapisz hasło hotspotu.";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "Nie znaleziono hotspotu. Włącz hotspot osobisty w telefonie.";
 "Allow Location access to find Wi-Fi networks." = "Zezwól na dostęp do lokalizacji, aby znaleźć sieci Wi-Fi.";
