@@ -54,7 +54,10 @@ final class SessionTicker {
                             battery = .onAC
                         }
                     }
-                    let needsLid = self?.thermalGuard != nil || session.consumesDisplayReading
+                    session.closedDisplayOwnsPanel = closedDisplay?.isWatchingPanel == true
+                    session.closedDisplayFallsBackToSleep = closedDisplay?.isFallingBackToDisplaySleep == true
+                    let needsDisplay = session.consumesDisplayReading || session.closedDisplayOwnsPanel
+                    let needsLid = self?.thermalGuard != nil || needsDisplay
                     let lidClosed = needsLid ? self?.lid.isClosed() : nil
                     var thermal = ThermalReading.unknown
                     if let guard_ = self?.thermalGuard, let self {
@@ -75,7 +78,7 @@ final class SessionTicker {
                     // (mirroring ClosedDisplay / ThermalArming) instead of
                     // thrashing the assertion on an AppleClamshellState flutter.
                     var display = SessionController.DisplayReading.unknown
-                    if session.consumesDisplayReading, let lidClosed, let self {
+                    if needsDisplay, let lidClosed, let self {
                         if lidClosed {
                             display = self.externalDisplay.current.hasExternalDisplay
                                 ? .lidShutWithExternal

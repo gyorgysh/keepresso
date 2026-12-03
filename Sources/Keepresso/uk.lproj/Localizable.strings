@@ -902,6 +902,15 @@
 "Status only" = "Лише стан";
 "The familiar menu, with settings and tools tucked away." = "Звичне меню зі згорнутими налаштуваннями й інструментами.";
 "Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows." = "Замінює стандартне меню вашим власним компонуванням. Відкрийте «Налаштувати меню…», щоб показати, приховати або переставити елементи керування, змінити їхній стиль і відступи та вибрати, що показує елемент у рядку меню.";
+"Captive portal" = "Портал авторизації";
+"Wi-Fi radio" = "Модуль Wi-Fi";
+"DNS" = "DNS";
+"Keeps the Mac awake on battery too. Turn this off before putting it in a bag." = "Утримує Mac активним також від акумулятора. Вимкніть цю опцію, перш ніж покласти його в сумку.";
+"Install the administrator helper to use these controls without repeated password prompts." = "Установіть помічник адміністратора, щоб користуватися цими елементами керування без повторних запитів пароля.";
+"Dismiss helper tip" = "Приховати підказку про помічник";
+"Show AWDL, game priority, and controller controls in the menu." = "Показує в меню налаштування AWDL, пріоритету ігор і контролера.";
+"Open a network login page or troubleshoot your connection." = "Відкрийте сторінку входу в мережу або усуньте проблеми зі з’єднанням.";
+"Diagnostics" = "Діагностика";
 "Automatic hotspot fallback" = "Автоматичне підключення до точки доступу";
 "Hotspot fallback" = "Резервна точка доступу";
 "Hotspot name" = "Назва точки доступу";

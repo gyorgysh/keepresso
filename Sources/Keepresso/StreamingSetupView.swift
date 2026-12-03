@@ -4,6 +4,7 @@ import KeepressoCore
 
 struct StreamingSetupView: View {
     @Bindable var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     @State private var statusPulse = 0
     /// Whether the window is actually on screen. The closed window keeps this
@@ -55,28 +56,13 @@ struct StreamingSetupView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            SettingIcon(systemName: "gamecontroller.fill", size: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text("Gaming & Streaming")
-                        .font(.title2.bold())
-                    InfoButton(text: L("macOS hops the Wi-Fi radio off-channel for AWDL about once a second, which shows up as ping spikes mid-game or mid-stream. Diagnose it here, and pause AWDL for the session if it's the culprit."))
-                }
-                Text("The stutter fix for streaming and online gaming.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            Button {
-                model.refreshStreaming()
-            } label: {
-                Label("Re-check", systemImage: "arrow.clockwise")
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        SettingsWindowHeader(
+            title: "Gaming & Streaming",
+            subtitle: "The stutter fix for streaming and online gaming.",
+            icon: "gamecontroller.fill",
+            info: L("macOS hops the Wi-Fi radio off-channel for AWDL about once a second, which shows up as ping spikes mid-game or mid-stream. Diagnose it here, and pause AWDL for the session if it's the culprit."),
+            recheck: model.refreshStreaming
+        )
     }
 
     private var jitterSection: some View {
@@ -170,6 +156,10 @@ struct StreamingSetupView: View {
 
     private var gameComfortSection: some View {
         Section {
+            SettingRow("Customize Menu", icon: "list.bullet",
+                       subtitle: "Show AWDL, game priority, and controller controls in the menu.") {
+                Button("Customize Menu…") { openWindow(id: KeepressoApp.menuCustomizationWindowID) }
+            }
             if model.wakeHelperGate == .ready {
                 SettingToggle(
                     "Give the game high CPU priority",

@@ -55,8 +55,12 @@ final class DisplayServicesBrightnessBackend: BrightnessControlling {
     }
 
     func setBrightness(_ level: Double) {
-        guard let display = resolvedBuiltInDisplay else { return }
-        _ = KPBrightnessSet(display, Float(max(0, min(1, level))))
+        applyBrightness(level)
+    }
+
+    @discardableResult func applyBrightness(_ level: Double) -> Bool {
+        guard let display = resolvedBuiltInDisplay else { return false }
+        return KPBrightnessSet(display, Float(max(0, min(1, level))))
     }
 
     func currentKeyboardBrightness() -> Double? {

@@ -32,7 +32,7 @@ import Testing
     #expect(layout.itemOrder.first == .quit)
     #expect(layout.itemOrder.count == MenuItem.allCases.count)
     #expect(layout.placements == [.quit: .status])
-    #expect(layout.hiddenItems == [.duration])
+    #expect(layout.hiddenItems == [.duration, .awdlPause, .awdlAuto, .gamePriority, .controllerActivity])
     #expect(layout.hiddenSections == [.help])
     #expect(layout.compactItems == [.quit])
     #expect(layout.collapsedSections == [.status])
@@ -142,6 +142,14 @@ import Testing
     #expect(!layout.normalized().showMenuBarIcon)
     layout.panelWidth = 1
     #expect(layout.normalized().panelWidth == MenuLayout.widthRange.lowerBound)
+}
+
+@Test func gamingProfileMakesGamingControlsVisibleInTheirOwnSection() {
+    let layout = MenuLayout.profile(.gaming)
+    #expect(layout.groups(expanded: false).first { $0.section == .gamingControls }?.items
+        == [.gaming, .awdlPause, .awdlAuto, .gamePriority, .controllerActivity])
+    #expect(!layout.collapsedSections.contains(.gamingControls))
+    #expect(!MenuLayout().groups(expanded: true).contains { $0.section == .gamingControls })
 }
 
 @Test func everyMenuProfileRetainsTheStandardPanelWidthAndCollapsesSettings() {

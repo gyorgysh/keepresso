@@ -902,6 +902,15 @@
 "Status only" = "僅狀態";
 "The familiar menu, with settings and tools tucked away." = "熟悉的選單，設定和工具預設收合。";
 "Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows." = "以您自己的版面配置取代標準下拉面板。開啟「自訂選單…」即可顯示、隱藏或重新排序控制項，變更其樣式和間距，並選擇選單列項目顯示的內容。";
+"Captive portal" = "強制入口網站";
+"Wi-Fi radio" = "Wi-Fi 無線電";
+"DNS" = "DNS";
+"Keeps the Mac awake on battery too. Turn this off before putting it in a bag." = "使用電池時也讓 Mac 保持喚醒。將 Mac 放入包包前請關閉此功能。";
+"Install the administrator helper to use these controls without repeated password prompts." = "安裝管理員輔助程式，無須重複輸入密碼即可使用這些控制項。";
+"Dismiss helper tip" = "關閉輔助程式提示";
+"Show AWDL, game priority, and controller controls in the menu." = "在選單中顯示 AWDL、遊戲優先順序和控制器設定。";
+"Open a network login page or troubleshoot your connection." = "開啟網路登入頁面或排解連線問題。";
+"Diagnostics" = "診斷";
 "Automatic hotspot fallback" = "自動切換至熱點";
 "Hotspot fallback" = "備用熱點";
 "Hotspot name" = "熱點名稱";

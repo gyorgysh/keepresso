@@ -350,6 +350,37 @@ extension View {
     }
 }
 
+struct SettingsWindowHeader: View {
+    var title: LocalizedStringKey
+    var subtitle: LocalizedStringKey
+    var icon: String
+    var info: String? = nil
+    var recheck: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            SettingIcon(systemName: icon, size: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(title).font(.title2.bold())
+                    if let info { InfoButton(text: info) }
+                }
+                Text(subtitle)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(action: recheck) {
+                Label("Re-check", systemImage: "arrow.clockwise")
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+    }
+}
+
 #Preview("Settings rows") {
     @Previewable @State var on = true
     @Previewable @State var off = false

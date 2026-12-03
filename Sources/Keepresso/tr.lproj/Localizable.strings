@@ -902,6 +902,15 @@
 "Status only" = "Yalnızca durum";
 "The familiar menu, with settings and tools tucked away." = "Ayarları ve araçları daraltılmış tanıdık menü.";
 "Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows." = "Standart açılır menüyü kendi düzeninizle değiştirir. Kontrolleri göstermek, gizlemek veya yeniden sıralamak, stillerini ve aralıklarını değiştirmek ve menü çubuğu öğesinde nelerin görüneceğini seçmek için Menüyü özelleştir… seçeneğini açın.";
+"Captive portal" = "Giriş portalı";
+"Wi-Fi radio" = "Wi-Fi radyosu";
+"DNS" = "DNS";
+"Keeps the Mac awake on battery too. Turn this off before putting it in a bag." = "Mac'i pilde de uyanık tutar. Çantaya koymadan önce bunu kapatın.";
+"Install the administrator helper to use these controls without repeated password prompts." = "Bu denetimleri tekrar parola girmeden kullanmak için yönetici yardımcısını yükleyin.";
+"Dismiss helper tip" = "Yardımcı ipucunu kapat";
+"Show AWDL, game priority, and controller controls in the menu." = "AWDL, oyun önceliği ve oyun kumandası denetimlerini menüde gösterir.";
+"Open a network login page or troubleshoot your connection." = "Ağ giriş sayfasını açın veya bağlantı sorunlarını giderin.";
+"Diagnostics" = "Tanılama";
 "Automatic hotspot fallback" = "Otomatik erişim noktası geçişi";
 "Hotspot fallback" = "Yedek erişim noktası";
 "Hotspot name" = "Erişim noktası adı";

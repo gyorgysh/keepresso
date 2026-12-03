@@ -85,6 +85,7 @@ final class AppModel {
                 fallback: PMSetSleepControl(),
                 helperInstalled: helperInstalled
             ),
+            lid: lidState,
             brightness: brightnessBackend
         )
         self.closedDisplayAuto = ClosedDisplayAutoController(
@@ -2433,6 +2434,27 @@ final class AppModel {
 
     var helperInstalled: Bool { helper.isInstalled }
 
+    private var usedAdministratorPasswordFallback =
+        UserDefaults.standard.bool(forKey: "KeepressoUsedAdministratorPasswordFallback")
+    private var helperInstallTipDismissed =
+        UserDefaults.standard.bool(forKey: "KeepressoHelperInstallTipDismissed")
+
+    var showsHelperInstallTip: Bool {
+        usedAdministratorPasswordFallback && !helperInstallTipDismissed
+            && !helperInstalled && helperAttention == nil
+    }
+
+    func dismissHelperInstallTip() {
+        helperInstallTipDismissed = true
+        UserDefaults.standard.set(true, forKey: "KeepressoHelperInstallTipDismissed")
+    }
+
+    private func recordAdministratorPasswordFallback() {
+        guard !usedAdministratorPasswordFallback else { return }
+        usedAdministratorPasswordFallback = true
+        UserDefaults.standard.set(true, forKey: "KeepressoUsedAdministratorPasswordFallback")
+    }
+
     func installHelper() {
         guard !helperOperationInFlight else { return }
         helperRecoveryFailed = false; helperApprovalRequired = false
@@ -2742,6 +2764,7 @@ final class AppModel {
             // Keepresso, so say what it is for first, and activate so it comes
             // up in front instead of behind everything.
             NSApp.activate(ignoringOtherApps: true)
+            recordAdministratorPasswordFallback()
             notifier.notify(
                 title: L("Keepresso needs your password"),
                 body: machineHasBattery
@@ -2785,6 +2808,7 @@ final class AppModel {
     ) {
         let window = needsPrompt ? NSApp.keyWindow : nil
         if needsPrompt {
+            recordAdministratorPasswordFallback()
             NSApp.activate(ignoringOtherApps: true)
         }
         Task {
@@ -2874,6 +2898,7 @@ final class AppModel {
             // notification, since the dialog itself is easy to miss and names
             // "osascript", not Keepresso.
             NSApp.activate(ignoringOtherApps: true)
+            recordAdministratorPasswordFallback()
             notifier.notify(
                 title: L("Keepresso needs your password"),
                 body: L("Enter your administrator password to switch closed-display mode on for this session."),
@@ -3065,6 +3090,7 @@ final class AppModel {
         let needsPrompt = !helperCanLockSilently
         let window = needsPrompt ? NSApp.keyWindow : nil
         if needsPrompt {
+            recordAdministratorPasswordFallback()
             NSApp.activate(ignoringOtherApps: true)
         }
         let result = await keyboardLock.lock(duration: duration)
@@ -3225,6 +3251,7 @@ final class AppModel {
         defer { wasGameInFront = gameInFront; wasGamingActive = gamingActive }
         if gameInFront, !wasGameInFront {
             if !awdl.isAuthorized, !awdl.isRunning, !helperInstalled {
+                recordAdministratorPasswordFallback()
                 notifier.notify(
                     title: L("Keepresso needs your password"),
                     body: L("Enter your administrator password to pause AWDL for this game."),

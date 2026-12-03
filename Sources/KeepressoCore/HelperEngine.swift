@@ -242,9 +242,7 @@ public final class HelperEngine: @unchecked Sendable {
         if leftovers.contains(.batteryLowPower) { _ = restoreLowPower(profile: .battery) }
         if leftovers.contains(.adapterLowPower) { _ = restoreLowPower(profile: .adapter) }
         if leftovers.contains(.sleepDisabled) {
-            let ok = runner.run(
-                "/usr/bin/pmset", ["-a", "disablesleep", recordedSleepRestoreValue()])
-            if ok { state.set(.sleepDisabled, present: false) }
+            _ = restoreSleepSetting()
         }
         if leftovers.contains(.awdlDown) {
             let ok = runner.run("/sbin/ifconfig", ["awdl0", "up"])
@@ -540,6 +538,10 @@ public final class HelperEngine: @unchecked Sendable {
     public func sleepTick() {
         lock.lock()
         defer { lock.unlock() }
+        if sleepHolders.isEmpty, sleepRestoreOwed {
+            _ = restoreSleepSetting()
+            return
+        }
         guard !sleepHolders.isEmpty, sleepDisabledReader() == false else { return }
         runner.run("/usr/bin/pmset", ["-a", "disablesleep", "1"])
     }
@@ -573,7 +575,7 @@ public final class HelperEngine: @unchecked Sendable {
     public var isIdle: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return sleepHolders.isEmpty && awdlHolders.isEmpty
+        return sleepHolders.isEmpty && !sleepRestoreOwed && awdlHolders.isEmpty
             && fanHolders.isEmpty && priorityHolders.isEmpty
             && keyboardHolders.isEmpty && lowPowerHolders.values.allSatisfy(\.isEmpty)
     }
@@ -628,6 +630,10 @@ public final class HelperEngine: @unchecked Sendable {
             }
             return ok
         }
+        return restoreSleepSetting()
+    }
+
+    private func restoreSleepSetting() -> Bool {
         let ok = runner.run("/usr/bin/pmset", ["-a", "disablesleep", recordedSleepRestoreValue()])
         if ok { state.set(.sleepDisabled, value: nil) }
         sleepRestoreOwed = !ok

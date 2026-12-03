@@ -17,29 +17,26 @@ struct WifiAssistantView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     Divider()
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            actions
-                            if let actionNote {
-                                Text(actionNote)
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            ForEach(captive.checks) { check in
-                                CheckRow(check: check)
+                    Form {
+                        actions
+                        if !captive.checks.isEmpty {
+                            Section {
+                                ForEach(captive.checks) { check in
+                                    CheckRow(check: check)
+                                }
+                            } header: {
+                                SettingsHeader("Diagnostics")
                             }
                         }
-                        .padding(16)
                     }
-                    .scrollContentBackground(.hidden)
+                    .settingsForm()
                 }
                 .onAppear { model.refreshCaptive() }
             } else {
                 Color.clear
             }
         }
-        .frame(width: 460, height: 520)
+        .frame(width: 540, height: 580)
         .tint(.keepressoBrew)
         .glassWindowBackground()
         .centersAndFrontsWindow()
@@ -50,48 +47,51 @@ struct WifiAssistantView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Public Wi-Fi")
-                    .font(.title2.bold())
-                Text("When a cafe or airport network associates but never shows a login page, start here. Nothing runs until you click a button.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            Button {
-                model.refreshCaptive()
-            } label: {
-                Label("Re-check", systemImage: "arrow.clockwise")
-            }
-        }
-        .padding(16)
+        SettingsWindowHeader(
+            title: "Public Wi-Fi",
+            subtitle: "Open a network login page or troubleshoot your connection.",
+            icon: "wifi",
+            recheck: model.refreshCaptive
+        )
     }
 
     private var actions: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(captive.captiveDetected ? L("Open login page") : L("Open login page anyway")) {
-                openLoginPage()
+        Section {
+            SettingRow("Captive portal", icon: "globe") {
+                Button(captive.captiveDetected ? L("Open login page") : L("Open login page anyway")) {
+                    openLoginPage()
+                }
+                .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.borderedProminent)
 
             if let url = captive.portalURL {
-                Button("Open portal URL") { NSWorkspace.shared.open(url) }
-                    .buttonStyle(.bordered)
+                SettingNote {
+                    Button("Open portal URL") { NSWorkspace.shared.open(url) }
+                        .buttonStyle(.link)
+                }
             }
 
-            HStack(spacing: 8) {
+            SettingRow("Wi-Fi radio", icon: "wifi") {
                 Button("Turn Wi-Fi off and on") { cycleWiFi() }
-                    .buttonStyle(.bordered)
+            }
+            SettingRow("DNS", icon: "server.rack") {
                 Button("Flush DNS") { Task { await flushDNS() } }
-                    .buttonStyle(.bordered)
             }
 
             Button(copied ? L("Copied!") : L("Copy diagnostics")) {
                 copyDiagnostics()
             }
             .buttonStyle(.link)
+
+            if let actionNote {
+                SettingNote {
+                    Text(actionNote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } header: {
+            SettingsHeader("Connection options")
         }
     }
 

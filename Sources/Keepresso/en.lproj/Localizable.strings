@@ -902,6 +902,15 @@
 "Status only" = "Status only";
 "The familiar menu, with settings and tools tucked away." = "The familiar menu, with settings and tools tucked away.";
 "Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows." = "Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows.";
+"Captive portal" = "Captive portal";
+"Wi-Fi radio" = "Wi-Fi radio";
+"DNS" = "DNS";
+"Keeps the Mac awake on battery too. Turn this off before putting it in a bag." = "Keeps the Mac awake on battery too. Turn this off before putting it in a bag.";
+"Install the administrator helper to use these controls without repeated password prompts." = "Install the administrator helper to use these controls without repeated password prompts.";
+"Dismiss helper tip" = "Dismiss helper tip";
+"Show AWDL, game priority, and controller controls in the menu." = "Show AWDL, game priority, and controller controls in the menu.";
+"Open a network login page or troubleshoot your connection." = "Open a network login page or troubleshoot your connection.";
+"Diagnostics" = "Diagnostics";
 "Automatic hotspot fallback" = "Automatic hotspot fallback";
 "Hotspot fallback" = "Hotspot fallback";
 "Hotspot name" = "Hotspot name";

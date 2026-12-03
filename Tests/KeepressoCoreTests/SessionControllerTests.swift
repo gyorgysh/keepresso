@@ -697,6 +697,35 @@ private func makeController() -> (SessionController, FakeAssertions, Clock) {
 }
 
 @MainActor
+@Test func closedDisplayWatchdogOwnsThePanelAndCanDropItsDisplayAssertion() {
+    let clock = Clock()
+    let assertions = FakeAssertions()
+    let brightness = FakeBrightness()
+    let activity = FakeActivity()
+    let controller = SessionController(
+        assertions: assertions, activity: activity, brightness: brightness, now: { clock.now }
+    )
+    controller.closedLidDisplayPolicy = .zeroBrightness
+    controller.closedDisplayOwnsPanel = true
+    controller.start(options: SleepPreventionOptions(
+        preventSystemSleep: true, preventDisplaySleep: true, simulateUserActivity: true
+    ))
+    controller.reconcile(display: .usable)
+    let openLidPokes = activity.pokeCount
+
+    clock.advance(120)
+    controller.reconcile(systemIdleSeconds: 120, display: .lidShutNoExternal)
+    #expect(brightness.setLevels.isEmpty)
+    #expect(brightness.keyboardLevel == 0)
+    #expect(activity.pokeCount == openLidPokes)
+    #expect(assertions.held == [.system, .display])
+
+    controller.closedDisplayFallsBackToSleep = true
+    controller.reconcile(display: .lidShutNoExternal)
+    #expect(assertions.held == [.system])
+}
+
+@MainActor
 @Test(arguments: [ClosedLidDisplayPolicy.displayOff, .leaveAlone])
 func otherLidPoliciesStillDropTheClosedLidDisplayAssertion(policy: ClosedLidDisplayPolicy) {
     let (controller, fake, _) = makeController()

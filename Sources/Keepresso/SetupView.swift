@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 import KeepressoCore
 
 struct SetupView: View {
@@ -19,22 +18,21 @@ struct SetupView: View {
 
                     Divider()
 
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
+                    Form {
+                        Section {
                             ForEach(checks) { check in
                                 CheckRow(check: check)
                             }
                         }
-                        .padding(16)
                     }
-                    .scrollContentBackground(.hidden)
+                    .settingsForm()
                 }
                 .onAppear { model.refreshReadiness() }
             } else {
                 Color.clear
             }
         }
-        .frame(width: 460, height: 520)
+        .frame(width: 540, height: 580)
         .tint(.keepressoBrew)
         .glassWindowBackground()
         .centersAndFrontsWindow()
@@ -45,22 +43,11 @@ struct SetupView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Headless Setup")
-                    .font(.title2.bold())
-                Text("Checks an always-on Mac (e.g. a headless Mac mini) needs. Keepresso can read these but can't change the system ones, so use the links and commands below.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            Button {
-                model.refreshReadiness()
-            } label: {
-                Label("Re-check", systemImage: "arrow.clockwise")
-            }
-        }
-        .padding(16)
+        SettingsWindowHeader(
+            title: "Headless Setup",
+            subtitle: "Checks an always-on Mac (e.g. a headless Mac mini) needs. Keepresso can read these but can't change the system ones, so use the links and commands below.",
+            icon: "macmini",
+            recheck: model.refreshReadiness
+        )
     }
 }

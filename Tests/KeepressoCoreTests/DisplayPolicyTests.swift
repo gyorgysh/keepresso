@@ -49,7 +49,7 @@ import Foundation
 
 
 private final class PolicyFakeSleepControl: SleepSettingControlling, @unchecked Sendable {
-    var disabled = true
+    var disabled: Bool? = true
     func isSleepDisabled() -> Bool? { disabled }
     func setSleepDisabled(_ disabled: Bool) -> SleepSettingResult { .applied }
 }
@@ -81,9 +81,15 @@ private final class PolicyFakeBrightness: BrightnessControlling, @unchecked Send
     var supported = true
     var current: Double? = 0.8
     private(set) var setCalls: [Double] = []
+    var rejectsWrites = false
     var isSupported: Bool { supported }
     func currentBrightness() -> Double? { current }
     func setBrightness(_ level: Double) { setCalls.append(level); current = level }
+    func applyBrightness(_ level: Double) -> Bool {
+        guard !rejectsWrites else { return false }
+        setBrightness(level)
+        return true
+    }
     var isKeyboardSupported: Bool { false }
     func currentKeyboardBrightness() -> Double? { nil }
     func setKeyboardBrightness(_ level: Double) {}
@@ -173,6 +179,72 @@ private final class FakeClock: @unchecked Sendable {
     h.controller.tick()
     #expect(h.sleeper.sleepNowCallCount == 1)
     #expect(h.controller.lastDecisionReason != nil)
+}
+
+@MainActor
+@Test func zeroBrightnessFallsBackWhenTheHardwareRejectsTheWrite() async {
+    let h = makeHarness()
+    await h.controller.refresh()
+    h.controller.policy = .zeroBrightness
+    h.panel.rejectsWrites = true
+    h.controller.tick()
+    h.controller.tick()
+    #expect(h.sleeper.sleepNowCallCount == 1)
+    #expect(h.controller.isFallingBackToDisplaySleep)
+    #expect(h.panel.current == 0.8)
+
+    h.lid.closed = false
+    h.controller.tick()
+    #expect(!h.controller.isFallingBackToDisplaySleep)
+    h.panel.rejectsWrites = false
+    h.lid.closed = true
+    h.controller.tick()
+    #expect(h.panel.current == 0)
+}
+
+@MainActor
+@Test func zeroBrightnessUsesAnOpenLidSampleFromBeforeTheSleepOverrideEngaged() async {
+    let control = PolicyFakeSleepControl()
+    control.disabled = false
+    let lid = PolicyFakeLid(closed: false)
+    let panel = PolicyFakeBrightness()
+    let controller = ClosedDisplayController(
+        control: control, lid: lid, externalDisplay: PolicyFakeMonitor(), brightness: panel
+    )
+    controller.policy = .zeroBrightness
+    await controller.refresh()
+    controller.tick()
+
+    lid.closed = true
+    panel.current = 0
+    control.disabled = true
+    await controller.refresh(force: true)
+    controller.tick()
+    lid.closed = false
+    controller.tick()
+    #expect(panel.setCalls == [0, 0.8])
+}
+
+@MainActor
+@Test func aTransientSleepSettingReadDoesNotRestoreBrightnessUnderAClosedLid() async {
+    let control = PolicyFakeSleepControl()
+    let panel = PolicyFakeBrightness()
+    let controller = ClosedDisplayController(
+        control: control, lid: PolicyFakeLid(), externalDisplay: PolicyFakeMonitor(), brightness: panel
+    )
+    controller.policy = .zeroBrightness
+    await controller.refresh()
+    controller.tick()
+
+    control.disabled = nil
+    await controller.refresh(force: true)
+    controller.tick()
+    #expect(panel.setCalls == [0])
+
+    control.disabled = false
+    await controller.refresh(force: true)
+    controller.tick()
+    #expect(panel.setCalls == [0, 0.8])
 }
 
 @MainActor

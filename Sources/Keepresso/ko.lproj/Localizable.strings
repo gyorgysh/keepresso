@@ -902,6 +902,15 @@
 "Status only" = "상태만";
 "The familiar menu, with settings and tools tucked away." = "설정과 도구가 접혀 있는 익숙한 메뉴.";
 "Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows." = "기본 드롭다운을 직접 구성한 레이아웃으로 바꿉니다. 메뉴 사용자화…를 열어 컨트롤을 표시, 숨기기 또는 순서 변경하고, 스타일과 간격을 바꾸고, 메뉴 막대 항목에 표시할 내용을 선택할 수 있습니다.";
+"Captive portal" = "캡티브 포털";
+"Wi-Fi radio" = "Wi-Fi 무선";
+"DNS" = "DNS";
+"Keeps the Mac awake on battery too. Turn this off before putting it in a bag." = "배터리로 사용 중일 때도 Mac을 깨어 있게 합니다. 가방에 넣기 전에 끄세요.";
+"Install the administrator helper to use these controls without repeated password prompts." = "관리자 도우미를 설치하면 암호를 반복해서 입력하지 않고 이 제어 기능을 사용할 수 있습니다.";
+"Dismiss helper tip" = "도우미 팁 닫기";
+"Show AWDL, game priority, and controller controls in the menu." = "메뉴에 AWDL, 게임 우선순위, 컨트롤러 설정을 표시합니다.";
+"Open a network login page or troubleshoot your connection." = "네트워크 로그인 페이지를 열거나 연결 문제를 해결합니다.";
+"Diagnostics" = "진단";
 "Automatic hotspot fallback" = "자동 핫스팟 전환";
 "Hotspot fallback" = "예비 핫스팟";
 "Hotspot name" = "핫스팟 이름";

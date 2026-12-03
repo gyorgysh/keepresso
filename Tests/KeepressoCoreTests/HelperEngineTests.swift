@@ -137,6 +137,22 @@ private let awdlUp = "/sbin/ifconfig awdl0 up"
     #expect(runner.commands.last == sleepOff)
 }
 
+@Test func sleepWatchdogRetriesRestoringTheOverrideAfterTheClientDisconnects() {
+    let runner = FakeRunner()
+    let state = FakeRestoreState()
+    let engine = HelperEngine(runner: runner, state: state)
+    #expect(engine.setSleepHold(client: 1, holding: true))
+    runner.failNext = true
+    engine.clientDisconnected(1)
+    #expect(!engine.isIdle)
+    #expect(state.value(for: .sleepDisabled) == "0")
+
+    engine.sleepTick()
+    #expect(runner.commands == [sleepOn, sleepOff, sleepOff])
+    #expect(engine.isIdle)
+    #expect(state.markers().isEmpty)
+}
+
 private final class Locked<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Value

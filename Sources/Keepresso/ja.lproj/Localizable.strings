@@ -902,6 +902,15 @@
 "Status only" = "状態のみ";
 "The familiar menu, with settings and tools tucked away." = "おなじみのメニュー。設定とツールは折りたたまれます。";
 "Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows." = "標準のドロップダウンを、あなた独自のレイアウトに置き換えます。「メニューをカスタマイズ…」を開くと、操作の表示・非表示や並べ替え、スタイルと間隔の変更、メニューバー項目に表示する内容の選択ができます。";
+"Captive portal" = "キャプティブポータル";
+"Wi-Fi radio" = "Wi-Fi 無線";
+"DNS" = "DNS";
+"Keeps the Mac awake on battery too. Turn this off before putting it in a bag." = "バッテリー駆動時も Mac をスリープさせません。バッグに入れる前にオフにしてください。";
+"Install the administrator helper to use these controls without repeated password prompts." = "管理者ヘルパーをインストールすると、パスワードを繰り返し求められずに操作できます。";
+"Dismiss helper tip" = "ヘルパーのヒントを閉じる";
+"Show AWDL, game priority, and controller controls in the menu." = "AWDL、ゲームの優先度、コントローラの設定をメニューに表示します。";
+"Open a network login page or troubleshoot your connection." = "ネットワークのログインページを開いたり、接続の問題を調べたりできます。";
+"Diagnostics" = "診断";
 "Automatic hotspot fallback" = "ホットスポットへ自動切り替え";
 "Hotspot fallback" = "予備のホットスポット";
 "Hotspot name" = "ホットスポット名";

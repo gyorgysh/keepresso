@@ -3,7 +3,7 @@ import Foundation
 /// Stable identifiers for configurable groups. Each group can contain any row
 /// the user chooses to place there.
 public enum MenuLayoutSection: String, CaseIterable, Codable, Identifiable, Sendable {
-    case status, otherApps, triggers, manualSession, quickSettings, activity
+    case status, otherApps, triggers, manualSession, quickSettings, gamingControls, activity
     case presets, toolsAndShortcuts, appShortcuts, help
     public var id: String { rawValue }
 }
@@ -19,6 +19,7 @@ public enum MenuItem: String, CaseIterable, Codable, Identifiable, Sendable {
     case reminder, endAction
     case leaseStatus, fanStatus, awdlStatus, presets
     case setup, gaming, keyboard, wifi
+    case awdlPause, awdlAuto, gamePriority, controllerActivity
     case preferences, customize, welcome, about, updates, support, quit
 
     public var id: String { rawValue }
@@ -34,6 +35,7 @@ public enum MenuItem: String, CaseIterable, Codable, Identifiable, Sendable {
         case .leaseStatus, .fanStatus, .awdlStatus: .activity
         case .presets: .presets
         case .setup, .gaming, .keyboard, .wifi: .toolsAndShortcuts
+        case .awdlPause, .awdlAuto, .gamePriority, .controllerActivity: .gamingControls
         case .preferences, .customize, .quit: .appShortcuts
         case .welcome, .about, .updates, .support: .help
         }
@@ -41,7 +43,7 @@ public enum MenuItem: String, CaseIterable, Codable, Identifiable, Sendable {
 }
 
 public enum MenuLayoutProfile: String, CaseIterable, Identifiable, Sendable {
-    case minimal, compact, balanced, lidControls, brewingControls, statusOnly, detailed
+    case minimal, compact, balanced, lidControls, brewingControls, gaming, statusOnly, detailed
     public var id: String { rawValue }
 }
 public enum MenuDensity: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -106,10 +108,11 @@ public struct MenuLayout: Codable, Equatable, Sendable {
 
     public static let widthRange = 240...480
     public static let standardWidth = 280
-    public static let balancedHiddenItems: Set<MenuItem> = [
+    public static let balancedHiddenItems = Set<MenuItem>([
         .endTime, .triggerSummary, .systemSleep, .displaySleep, .keepActive,
         .screenSaverYield, .dimDisplay, .reminder, .endAction, .presets, .triggersToggle, .customize,
-    ]
+    ]).union(gamingControls)
+    private static let gamingControls: Set<MenuItem> = [.awdlPause, .awdlAuto, .gamePriority, .controllerActivity]
 
     public init() {}
 
@@ -132,6 +135,12 @@ public struct MenuLayout: Codable, Equatable, Sendable {
             layout.hiddenItems.remove(item)
             layout.compactItems.insert(item)
             layout.placements[item] = .manualSession
+        case .gaming:
+            layout = .profile(.compact)
+            let controls = gamingControls.union([.gaming])
+            layout.hiddenItems.subtract(controls)
+            layout.compactItems.formUnion(controls)
+            layout.placements[.gaming] = .gamingControls
         case .statusOnly:
             let visible: Set<MenuItem> = [.statusHeader, .statusCaption, .endTime, .otherApps,
                                         .leaseStatus, .fanStatus, .awdlStatus]
@@ -238,6 +247,7 @@ public struct MenuLayout: Codable, Equatable, Sendable {
         }
         if let values = strings(.hiddenSections) { hiddenSections = Set(values.compactMap(MenuLayoutSection.init(rawValue:))) }
         if let values = strings(.hiddenItems) { hiddenItems = Set(values.compactMap(MenuItem.init(rawValue:))) }
+        hiddenItems.formUnion(Self.gamingControls.subtracting(itemOrder))
         if let values = strings(.compactItems) { compactItems = Set(values.compactMap(MenuItem.init(rawValue:))) }
         if let values = strings(.collapsedSections) { collapsedSections = Set(values.compactMap(MenuLayoutSection.init(rawValue:))) }
         func raw<T: RawRepresentable>(_ key: CodingKeys, default value: T) -> T where T.RawValue == String {

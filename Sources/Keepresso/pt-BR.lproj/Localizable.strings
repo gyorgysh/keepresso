@@ -902,6 +902,15 @@
 "Status only" = "Somente estado";
 "The familiar menu, with settings and tools tucked away." = "O menu habitual, com ajustes e ferramentas recolhidos.";
 "Replaces the standard dropdown with your own layout. Open Customize Menu… to show, hide, or reorder controls, change their style and spacing, and choose what the menu-bar item shows." = "Substitui o menu padrão pelo seu próprio layout. Abra Personalizar menu… para mostrar, ocultar ou reordenar os controles, mudar o estilo e o espaçamento deles e escolher o que o item da barra de menus exibe.";
+"Captive portal" = "Portal cativo";
+"Wi-Fi radio" = "Rádio Wi-Fi";
+"DNS" = "DNS";
+"Keeps the Mac awake on battery too. Turn this off before putting it in a bag." = "Mantém o Mac ativo mesmo na bateria. Desative antes de colocá-lo na bolsa.";
+"Install the administrator helper to use these controls without repeated password prompts." = "Instale o auxiliar de administrador para usar estes controles sem solicitações repetidas de senha.";
+"Dismiss helper tip" = "Dispensar dica do auxiliar";
+"Show AWDL, game priority, and controller controls in the menu." = "Mostra no menu os controles de AWDL, prioridade dos jogos e controle.";
+"Open a network login page or troubleshoot your connection." = "Abra a página de login da rede ou solucione problemas de conexão.";
+"Diagnostics" = "Diagnóstico";
 "Automatic hotspot fallback" = "Alternância automática para hotspot";
 "Hotspot fallback" = "Hotspot de reserva";
 "Hotspot name" = "Nome do hotspot";

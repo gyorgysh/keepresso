@@ -17,11 +17,20 @@ public protocol BrightnessControlling: AnyObject {
 
     func setBrightness(_ level: Double)
 
+    @discardableResult func applyBrightness(_ level: Double) -> Bool
+
     var isKeyboardSupported: Bool { get }
 
     func currentKeyboardBrightness() -> Double?
 
     func setKeyboardBrightness(_ level: Double)
+}
+
+public extension BrightnessControlling {
+    @discardableResult func applyBrightness(_ level: Double) -> Bool {
+        setBrightness(level)
+        return true
+    }
 }
 
 /// The default no-op backend, so ``SessionController`` builds and unit-tests

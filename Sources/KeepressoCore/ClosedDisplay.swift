@@ -39,6 +39,9 @@ public final class ClosedDisplayController {
     /// mode on). `nil` before the first ``refresh()`` or when unreadable.
     public private(set) var isEnabled: Bool?
 
+    /// Keep enforcing the last confirmed state through transient pmset failures.
+    public private(set) var isWatchingPanel = false
+
     /// Message from the last failed attempt, for the UI to surface. `nil` after
     /// a success or a user cancellation (cancelling is not an error to nag about).
     public private(set) var lastError: String?
@@ -64,6 +67,7 @@ public final class ClosedDisplayController {
     /// is off. The leave-alone policy needs no reason: the picker's own
     /// caption already says what it does.
     public private(set) var lastDecisionReason: String?
+    public private(set) var isFallingBackToDisplaySleep = false
 
     private var wantedPanelAsleep = false
     private var lastPanelSleepAt: Date?
@@ -77,6 +81,7 @@ public final class ClosedDisplayController {
     /// reopening (see GitHub #13).
     private var lastOpenBrightness: Double?
     private var lastDimAt: Date?
+    private var dimRetryPending = false
     private var lastRefreshedAt: Date?
     private var readGeneration = 0
     private var appliedGeneration = 0
@@ -126,15 +131,16 @@ public final class ClosedDisplayController {
         // clear them: doing so would re-fire `displaysleepnow` on the next good
         // read even though the panel is already asleep, spawning spurious pmset
         // processes during a nil-read flutter.
-        guard isEnabled == true else {
+        guard let closed = lid.isClosed() else { return }
+        guard closed, isWatchingPanel else {
             wantedPanelAsleep = false
             lastPanelSleepAt = nil
             restoreBrightness()
-            lastDecisionReason = nil
+            if !closed, policy == .zeroBrightness { noteOpenBrightnessLevel() }
+            resetDimFallback()
             return
         }
         if policy != .zeroBrightness { restoreBrightness() }
-        guard let closed = lid.isClosed() else { return }
         switch DisplayPolicyDecision.decide(
             policy: policy,
             lidClosed: closed,
@@ -143,15 +149,16 @@ public final class ClosedDisplayController {
         case .hold:
             wantedPanelAsleep = false
             lastPanelSleepAt = nil
-            if !closed { noteOpenBrightnessLevel() }
             restoreBrightness()
-            lastDecisionReason = nil
+            resetDimFallback()
         case .sleepPanel:
-            lastDecisionReason = nil
+            resetDimFallback()
             tickSleep()
         case .holdDim:
-            wantedPanelAsleep = false
-            lastPanelSleepAt = nil
+            if !isFallingBackToDisplaySleep {
+                wantedPanelAsleep = false
+                lastPanelSleepAt = nil
+            }
             tickDim()
         }
     }
@@ -174,29 +181,48 @@ public final class ClosedDisplayController {
     }
 
     private func tickDim() {
-        guard brightness.isSupported else {
-            lastDecisionReason = L("Brightness control is unavailable, turning the display off instead.")
+        if isFallingBackToDisplaySleep {
             tickSleep()
             return
         }
-        lastDecisionReason = nil
+        guard brightness.isSupported else { fallBackToSleep(); return }
         if savedBrightness == nil {
             // The shut edge: zero only once a restore target exists. Prefer a
             // live lit reading, else the last open-lid sample, never macOS's
             // post-close zero. Without either, retry next tick rather than
             // zeroing a level that could never be handed back.
-            guard let target = litBrightnessTarget() else { return }
+            guard let target = litBrightnessTarget() else {
+                if displayPower.builtInIsAsleep() == false { fallBackToSleep() }
+                return
+            }
+            guard brightness.applyBrightness(0) else { fallBackToSleep(); return }
             savedBrightness = target
-            brightness.setBrightness(0)
             lastDimAt = now()
             return
         }
-        guard let current = brightness.currentBrightness(),
-              current > Self.litThreshold,
-              let lastDimAt,
+        let current = brightness.currentBrightness()
+        if let current, current <= Self.litThreshold {
+            dimRetryPending = false
+            return
+        }
+        guard let lastDimAt,
               now().timeIntervalSince(lastDimAt) >= Self.resleepGrace else { return }
-        brightness.setBrightness(0)
+        guard current != nil || displayPower.builtInIsAsleep() == false else { return }
+        guard !dimRetryPending, brightness.applyBrightness(0) else { fallBackToSleep(); return }
+        dimRetryPending = true
         self.lastDimAt = now()
+    }
+
+    private func fallBackToSleep() {
+        isFallingBackToDisplaySleep = true
+        lastDecisionReason = L("Brightness control is unavailable, turning the display off instead.")
+        tickSleep()
+    }
+
+    private func resetDimFallback() {
+        isFallingBackToDisplaySleep = false
+        dimRetryPending = false
+        lastDecisionReason = nil
     }
 
     /// A level worth remembering or treating as lit. At or below this the
@@ -221,11 +247,10 @@ public final class ClosedDisplayController {
             lastDimAt = nil
             return
         }
-        guard let current = brightness.currentBrightness() else { return }
+        guard let current = brightness.currentBrightness(),
+              current > Self.litThreshold || brightness.applyBrightness(saved) else { return }
         savedBrightness = nil
         lastDimAt = nil
-        guard current <= Self.litThreshold else { return }
-        brightness.setBrightness(saved)
     }
 
     /// Hand back a saved brightness without ending anything, for app
@@ -281,6 +306,7 @@ public final class ClosedDisplayController {
         guard !isBusy, generation >= appliedGeneration else { return }
         appliedGeneration = generation
         isEnabled = value
+        if let value { isWatchingPanel = value }
         lastRefreshedAt = now()
     }
 
@@ -301,6 +327,11 @@ public final class ClosedDisplayController {
             lastError = message
         }
         isEnabled = await Task.detached { control.isSleepDisabled() }.value
+        if let isEnabled {
+            isWatchingPanel = isEnabled
+        } else if result == .applied {
+            isWatchingPanel = enabled
+        }
         lastRefreshedAt = now()
         return result
     }

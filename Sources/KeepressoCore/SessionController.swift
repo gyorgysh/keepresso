@@ -28,6 +28,8 @@ public final class SessionController {
     /// display assertion when ``options`` requests it, so a dark panel does
     /// not idle-sleep underneath a remote session. Applied on the next reconcile.
     public var closedLidDisplayPolicy: ClosedLidDisplayPolicy = .displayOff
+    public var closedDisplayOwnsPanel = false
+    public var closedDisplayFallsBackToSleep = false
 
     /// When the active session began, or `nil` while idle.
     public private(set) var startedAt: Date?
@@ -748,9 +750,12 @@ public final class SessionController {
 
         maybeRemind(at: instant)
         maybeNotifyEndingSoon(at: instant)
-        maybePokeActivity(
-            at: instant, rawIdle: systemIdleSeconds, userIdle: userIdle,
-            ownPokeReset: ownPokeReset, gameFrontmost: gameFrontmost)
+        if !(closedDisplayOwnsPanel && effectiveDisplay == .lidShutNoExternal
+             && closedLidDisplayPolicy != .leaveAlone) {
+            maybePokeActivity(
+                at: instant, rawIdle: systemIdleSeconds, userIdle: userIdle,
+                ownPokeReset: ownPokeReset, gameFrontmost: gameFrontmost)
+        }
         maybeDim(systemIdleSeconds: userIdle, display: effectiveDisplay)
         flushPendingEndAction(at: instant)
     }
@@ -761,8 +766,7 @@ public final class SessionController {
     ///   display: `displaysleepnow` takes every display down, so with an
     ///   external attached brightness is the only lever there is. With no
     ///   external, ``ClosedDisplayController`` applies the selected panel
-    ///   policy. This layer keeps it dark when zero-brightness mode holds the
-    ///   display awake, or before the display-off policy re-sleeps it. External
+    ///   policy while the sleep override is active. External
     ///   displays and keyboards are untouched either way: this seam only addresses the
     ///   built-in. Restore targets come from the last open-lid sample (not a
     ///   live read after macOS has already zeroed them).
@@ -774,7 +778,9 @@ public final class SessionController {
         }
 
         if canTouch, display == .lidShutWithExternal || display == .lidShutNoExternal {
-            forceClamshellDark()
+            // The lid policy watchdog owns the built-in panel in standalone
+            // closed-display mode. Keep the keyboard dark independently.
+            forceClamshellDark(dimPanel: display == .lidShutWithExternal || !closedDisplayOwnsPanel)
             return
         }
         restoreKeyboardBrightness()
@@ -811,12 +817,18 @@ public final class SessionController {
         }
     }
 
-    /// Restore targets prefer a live **lit** reading, then the last open-lid
-    /// sample. A live near-zero is never stored as the restore target: on the
-    /// first clamshell tick macOS has usually already darkened the keyboard,
-    /// and capturing that 0 was what left keys dark after lid open (#13).
-    /// When no good target exists, that side is left alone so macOS can own it.
-    private func forceClamshellDark() {
+    private func forceClamshellDark(dimPanel: Bool) {
+        if dimPanel {
+            forceClamshellPanelDark()
+        } else {
+            restorePanelBrightness()
+        }
+        forceClamshellKeyboardDark()
+    }
+
+    /// Restore targets prefer a lit reading and fall back to the last open-lid sample.
+    /// macOS may have already zeroed the panel by the first closed-lid tick.
+    private func forceClamshellPanelDark() {
         if preDimLevel == nil {
             if let current = brightness.currentBrightness(), current > 0.02 {
                 preDimLevel = current
@@ -840,7 +852,9 @@ public final class SessionController {
                 clamshellPanelForced = true
             }
         }
+    }
 
+    private func forceClamshellKeyboardDark() {
         guard brightness.isKeyboardSupported else { return }
         if preKeyboardLevel == nil {
             if let current = brightness.currentKeyboardBrightness(), current > 0.02 {
@@ -1079,7 +1093,8 @@ public final class SessionController {
         if leaseHeld { return [.system] }
         var kinds: Set<PowerAssertionKind> = []
         if options.preventSystemSleep { kinds.insert(.system) }
-        let canHoldDisplay = display != .lidShutNoExternal || closedLidDisplayPolicy == .zeroBrightness
+        let canHoldDisplay = display != .lidShutNoExternal
+            || (closedLidDisplayPolicy == .zeroBrightness && !closedDisplayFallsBackToSleep)
         if options.preventDisplaySleep, canHoldDisplay {
             let yielded: Bool = {
                 guard let threshold = options.allowScreenSaverAfter,

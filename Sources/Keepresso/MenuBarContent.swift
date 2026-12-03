@@ -171,10 +171,7 @@ struct MenuBarContent: View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
-            if model.helperAttention != nil {
-                helperAttentionBanner
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
+            helperNotice
 
             heldByLine
 
@@ -276,7 +273,7 @@ struct MenuBarContent: View {
             && (model.closedDisplayEnabled || model.closedDisplayBusy || model.closedDisplayError != nil))
             || (brewingOnlyHidden && (model.closedDisplayAutoBusy || model.closedDisplayAutoError != nil))
         VStack(alignment: .leading, spacing: layout.density.spacing) {
-            if model.helperAttention != nil { helperAttentionBanner.disabled(preview != nil) }
+            helperNotice
             if (session.pausedByBattery || session.pausedByThermal) && !visible.contains(.statusCaption) {
                 Text(statusDetail).font(type.caption).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -415,15 +412,7 @@ struct MenuBarContent: View {
             if let interval = session.options.dimDisplayAfter { Text(Self.shortDuration(interval)).font(type.caption).foregroundStyle(.secondary) }
         case .closedDisplay: advancedClosedDisplay
         case .brewingOnly: advancedBrewingOnly
-        case .lidPolicy:
-            Picker("If the lid shuts", selection: Binding(get: { model.closedLidDisplayPolicy }, set: { model.closedLidDisplayPolicy = $0 })) {
-                ForEach(ClosedLidDisplayPolicy.allCases, id: \.self) { Text($0.label).tag($0) }
-            }.pickerStyle(.menu)
-            Text(model.closedLidDisplayPolicy.explanation).font(type.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let reason = model.displayDarkeningReason {
-                Text(reason).font(type.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+        case .lidPolicy: lidPolicyControl
         case .batteryPause:
             switchRow("Pause on low battery", isOn: Binding(get: { model.batteryAutoPauseEnabled }, set: { model.batteryAutoPauseEnabled = $0 }))
         case .batteryThreshold:
@@ -441,6 +430,33 @@ struct MenuBarContent: View {
             Menu("Presets") { ForEach(model.presets) { preset in Button(preset.displayName) { model.applyPreset(preset) } } }
         case .setup: Button("Headless Setup…") { open(KeepressoApp.setupWindowID) }.buttonStyle(.menuRow)
         case .gaming: Button("Gaming & Streaming…") { open(KeepressoApp.streamingWindowID) }.buttonStyle(.menuRow)
+        case .awdlPause:
+            switchRow("Pause AWDL now", isOn: Binding(
+                get: { model.awdl.isRunning }, set: { model.setAWDLWatchdog($0) }
+            ))
+            .disabled(model.awdl.isBusy)
+            if let error = model.awdl.lastError {
+                HelperFeatureNotice(model: model, message: error).font(type.caption)
+            }
+        case .awdlAuto:
+            switchRow("Pause AWDL automatically while gaming", isOn: Binding(
+                get: { model.awdlAutoWithGaming }, set: { model.awdlAutoWithGaming = $0 }
+            ))
+            .disabled(model.awdl.isBusy)
+        case .gamePriority:
+            switchRow("Give the game high CPU priority", isOn: Binding(
+                get: { model.gamePriorityBoost }, set: { model.gamePriorityBoost = $0 }
+            ))
+            .disabled(model.wakeHelperGate != .ready)
+            if model.wakeHelperGate != .ready {
+                Button("Gaming & Streaming…") { open(KeepressoApp.streamingWindowID) }
+                    .buttonStyle(.link)
+                    .font(type.caption)
+            }
+        case .controllerActivity:
+            switchRow("Keep the display awake with a controller", isOn: Binding(
+                get: { model.controllerPokeWhileGaming }, set: { model.controllerPokeWhileGaming = $0 }
+            ))
         case .keyboard: Button("Keyboard Cleaner…") { open(KeepressoApp.keyboardCleanerWindowID) }.buttonStyle(.menuRow)
         case .wifi: Button("Public Wi-Fi…") { open(KeepressoApp.wifiAssistantWindowID) }.buttonStyle(.menuRow)
         case .preferences:
@@ -469,11 +485,12 @@ struct MenuBarContent: View {
     private func hiddenSleepStatus(closedDisplayHidden: Bool, brewingOnlyHidden: Bool) -> some View {
         if closedDisplayHidden && model.closedDisplayEnabled {
             Text(model.machineHasBattery
-                ? L("Stays awake on battery too; the display turns off when the lid closes. Turn it off before putting it in a bag.")
+                ? L("Keeps the Mac awake on battery too. Turn this off before putting it in a bag.")
                 : L("The Mac won't sleep at all until you turn this off. The display still sleeps as usual."))
                 .font(type.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        if (closedDisplayHidden && model.closedDisplayBusy) || (brewingOnlyHidden && model.closedDisplayAutoBusy) {
+        if !model.helperInstalled,
+           (closedDisplayHidden && model.closedDisplayBusy) || (brewingOnlyHidden && model.closedDisplayAutoBusy) {
             AdminAuthNote(purpose: L("switch the sleep override with the session"))
         }
         if closedDisplayHidden, let error = model.closedDisplayError { HelperFeatureNotice(model: model, message: error).font(type.caption) }
@@ -493,7 +510,7 @@ struct MenuBarContent: View {
                         : L("Stops the Mac from sleeping at all, even with no session running. This flips a system setting that needs administrator rights: silent with the administrator helper installed (Preferences ▸ General), otherwise macOS asks for your password."),
                       switchLocked: model.closedDisplayOnlyWhileBrewing, onLockedTap: { lidRowShakes += 1 })
                 .disabled(model.closedDisplayBusy)
-            if model.closedDisplayBusy {
+            if model.closedDisplayBusy && !model.helperInstalled {
                 AdminAuthNote(purpose: model.machineHasBattery ? L("keep the Mac awake with the lid closed") : L("disable system sleep"))
             }
             if model.closedDisplayOnlyWhileBrewing {
@@ -503,11 +520,32 @@ struct MenuBarContent: View {
             }
             if model.closedDisplayEnabled {
                 Text(model.machineHasBattery
-                    ? L("Stays awake on battery too; the display turns off when the lid closes. Turn it off before putting it in a bag.")
+                    ? L("Keeps the Mac awake on battery too. Turn this off before putting it in a bag.")
                     : L("The Mac won't sleep at all until you turn this off. The display still sleeps as usual."))
                     .font(type.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if let error = model.closedDisplayError { HelperFeatureNotice(model: model, message: error).font(type.caption) }
+        }
+    }
+
+    private var lidPolicyControl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("If the lid shuts")
+                .accessibilityHidden(true)
+            Picker("If the lid shuts", selection: Binding(
+                get: { model.closedLidDisplayPolicy },
+                set: { model.closedLidDisplayPolicy = $0 }
+            )) {
+                ForEach(ClosedLidDisplayPolicy.allCases, id: \.self) { policy in
+                    Text(policy.label).tag(policy)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            Text(model.displayDarkeningReason ?? model.closedLidDisplayPolicy.explanation)
+                .font(type.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -701,7 +739,7 @@ struct MenuBarContent: View {
                   switchLocked: model.closedDisplayOnlyWhileBrewing,
                   onLockedTap: { lidRowShakes += 1 })
         .disabled(model.closedDisplayBusy)
-        if model.closedDisplayBusy {
+        if model.closedDisplayBusy && !model.helperInstalled {
             AdminAuthNote(purpose: model.machineHasBattery
                 ? L("keep the Mac awake with the lid closed")
                 : L("disable system sleep"))
@@ -715,32 +753,14 @@ struct MenuBarContent: View {
         }
         if model.closedDisplayEnabled {
             Text(model.machineHasBattery
-                ? L("Stays awake on battery too; the display turns off when the lid closes. Turn it off before putting it in a bag.")
+                ? L("Keeps the Mac awake on battery too. Turn this off before putting it in a bag.")
                 : L("The Mac won't sleep at all until you turn this off. The display still sleeps as usual."))
                 .font(type.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if model.machineHasBattery && model.closedDisplayEnabled {
-            Picker(L("If the lid shuts"), selection: Binding(
-                get: { model.closedLidDisplayPolicy },
-                set: { model.closedLidDisplayPolicy = $0 }
-            )) {
-                ForEach(ClosedLidDisplayPolicy.allCases, id: \.self) { policy in
-                    Text(policy.label).tag(policy)
-                }
-            }
-            .pickerStyle(.menu)
-            Text(model.closedLidDisplayPolicy.explanation)
-                .font(type.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let reason = model.displayDarkeningReason {
-                Text(reason)
-                    .font(type.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            lidPolicyControl
         }
         if let error = model.closedDisplayError {
             HelperFeatureNotice(model: model, message: error)
@@ -977,6 +997,40 @@ struct MenuBarContent: View {
                 translationX: 5 * sin(animatableData * .pi * 6),
                 y: 0
             ))
+        }
+    }
+
+    @ViewBuilder
+    private var helperNotice: some View {
+        if preview == nil {
+            if model.helperAttention != nil {
+                helperAttentionBanner
+            } else if model.showsHelperInstallTip {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Text("Install the administrator helper to use these controls without repeated password prompts.")
+                            .font(type.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button { model.dismissHelperInstallTip() } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L("Dismiss helper tip"))
+                    }
+                    if model.helper.awaitingApproval {
+                        Button("Open Login Items") { model.helper.openApprovalSettings() }
+                    } else {
+                        Button("Install Helper…") { model.installHelper() }
+                            .disabled(model.helperOperationInFlight)
+                    }
+                    if let error = model.helper.lastError {
+                        Text(error).font(type.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(8)
+                .menuPreviewCard(preview: false, cornerRadius: 8, tint: Color.keepressoBrew.opacity(0.10), followsClarity: true)
+            }
         }
     }
 
