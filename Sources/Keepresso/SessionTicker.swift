@@ -45,6 +45,15 @@ final class SessionTicker {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak session, weak disk, weak closedDisplay, weak self] _ in
             MainActor.assumeIsolated {
+                let lidClosed = self?.lid.isClosed()
+                let hasExternalDisplay = lidClosed == true && self?.externalDisplay.current.hasExternalDisplay == true
+                let enforceAfterSession = closedDisplay?.isWatchingPanel == true
+                    && lidClosed == true && !hasExternalDisplay
+                // Release the watchdog's brightness before the session can
+                // capture it as an idle-dimming or clamshell restore level.
+                if !enforceAfterSession {
+                    closedDisplay?.tick(lidClosed: lidClosed, hasExternalDisplay: hasExternalDisplay)
+                }
                 if let session {
                     var battery = SessionController.BatteryReading.unknown
                     if session.consumesBatteryReading, let power = self?.powerSource.current {
@@ -57,8 +66,6 @@ final class SessionTicker {
                     session.closedDisplayOwnsPanel = closedDisplay?.isWatchingPanel == true
                     session.closedDisplayFallsBackToSleep = closedDisplay?.isFallingBackToDisplaySleep == true
                     let needsDisplay = session.consumesDisplayReading || session.closedDisplayOwnsPanel
-                    let needsLid = self?.thermalGuard != nil || needsDisplay
-                    let lidClosed = needsLid ? self?.lid.isClosed() : nil
                     var thermal = ThermalReading.unknown
                     if let guard_ = self?.thermalGuard, let self {
                         let armed = self.thermalArming.update(
@@ -78,11 +85,9 @@ final class SessionTicker {
                     // (mirroring ClosedDisplay / ThermalArming) instead of
                     // thrashing the assertion on an AppleClamshellState flutter.
                     var display = SessionController.DisplayReading.unknown
-                    if needsDisplay, let lidClosed, let self {
+                    if needsDisplay, let lidClosed {
                         if lidClosed {
-                            display = self.externalDisplay.current.hasExternalDisplay
-                                ? .lidShutWithExternal
-                                : .lidShutNoExternal
+                            display = hasExternalDisplay ? .lidShutWithExternal : .lidShutNoExternal
                         } else {
                             display = .usable
                         }
@@ -96,7 +101,9 @@ final class SessionTicker {
                     )
                 }
                 disk?.tick(now: Date())
-                closedDisplay?.tick()
+                if enforceAfterSession {
+                    closedDisplay?.tick(lidClosed: lidClosed, hasExternalDisplay: hasExternalDisplay)
+                }
                 self?.onTick?()
             }
         }

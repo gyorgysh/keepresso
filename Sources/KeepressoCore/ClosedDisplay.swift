@@ -126,12 +126,18 @@ public final class ClosedDisplayController {
     /// would also blank that monitor, breaking a legitimate
     /// clamshell-with-monitor setup. Safe to call every second.
     public func tick() {
+        let closed = lid.isClosed()
+        tick(lidClosed: closed, hasExternalDisplay: closed == true && externalDisplay.current.hasExternalDisplay)
+    }
+
+    /// Use the host's display sample when the session shares the brightness backend.
+    public func tick(lidClosed: Bool?, hasExternalDisplay: Bool) {
         // Only reset the edge flags when the mode is actually off. A transient
         // nil lid read (AppleClamshellState occasionally returns nil) must not
         // clear them: doing so would re-fire `displaysleepnow` on the next good
         // read even though the panel is already asleep, spawning spurious pmset
         // processes during a nil-read flutter.
-        guard let closed = lid.isClosed() else { return }
+        guard let closed = lidClosed else { return }
         guard closed, isWatchingPanel else {
             wantedPanelAsleep = false
             lastPanelSleepAt = nil
@@ -144,7 +150,7 @@ public final class ClosedDisplayController {
         switch DisplayPolicyDecision.decide(
             policy: policy,
             lidClosed: closed,
-            hasExternalDisplay: externalDisplay.current.hasExternalDisplay
+            hasExternalDisplay: hasExternalDisplay
         ) {
         case .hold:
             wantedPanelAsleep = false

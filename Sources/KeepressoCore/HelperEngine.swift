@@ -575,7 +575,19 @@ public final class HelperEngine: @unchecked Sendable {
     public var isIdle: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return sleepHolders.isEmpty && !sleepRestoreOwed && awdlHolders.isEmpty
+        return hasNoHolds && !sleepRestoreOwed
+    }
+
+    /// An updated daemon can resume persisted sleep cleanup. Only live holds
+    /// must block retirement of the old process.
+    public var canRetire: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return hasNoHolds
+    }
+
+    private var hasNoHolds: Bool {
+        sleepHolders.isEmpty && awdlHolders.isEmpty
             && fanHolders.isEmpty && priorityHolders.isEmpty
             && keyboardHolders.isEmpty && lowPowerHolders.values.allSatisfy(\.isEmpty)
     }

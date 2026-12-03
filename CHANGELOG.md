@@ -5,78 +5,109 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [1.31.0]
 
-Theme: control Keepresso from outside the app, wake for Hermes schedules, and closed-lid sessions you can trust.
-
 ### Added
 
-- **Switch between Automatic and Manual from outside the app.** Use
-  `keepresso mode automatic` or `keepresso mode manual`, the
-  `keepresso://mode?set=automatic` URL, the new Set Keepresso Mode Shortcuts
-  action, or the `set_mode` MCP tool. The MCP server can also start and stop
-  keeping awake. Switching to Automatic needs trigger automation on and never
-  overrides a battery or thermal pause.
-- **Wake for Hermes Agent cron jobs.** Scheduled AI Runs discovers local
-  Hermes cron jobs in the default profile and every named profile, shows each
-  job with its profile and next run, and wakes the Mac before each run.
-  Paused, finished, and one-time jobs are skipped, and job prompts are never
-  read. Suggested by @balllaan (#59).
-- **A Notifications tab in Preferences.** Every notification setting now lives
-  in one place, including the hotspot alerts.
-- **Richer `keepresso status --json`.** Existing fields are unchanged. New
-  fields show what holds the session (manual, the trigger rules holding it, or
-  a lease), the current mode, battery or thermal pauses, what automation may
-  do, and live battery, Low Power Mode, thermal pressure, and display
-  readings. The readings are taken only when you ask, with no extra disk
-  writes, and never include data macOS guards behind a permission.
-- **Allow apps and scripts to control Keepresso**, in Preferences ▸
-  Automation and on by default. Turn it off to ignore every start, stop, and
-  mode change from URLs, the CLI, MCP, and Shortcuts. The menu and widgets
-  keep working.
-- A **Mode changed** event for hooks.
+- Trigger groups let you use Any (OR) or All (AND) within each group and
+  choose how the groups combine. For example, stay awake while an AI agent
+  is working or a download is active, and only on AC power. Requested by
+  @AbuBallan ([#60](https://github.com/gyorgysh/keepresso/issues/60)).
+- Use a named macOS Focus as a trigger. Connect it with the Keepresso Focus
+  filter in System Settings. To use an “is off” rule, enable the bundled
+  Keepresso Focus shortcut and turn that Focus on once so Keepresso can
+  verify its name. Requested by @AbuBallan
+  ([#61](https://github.com/gyorgysh/keepresso/issues/61)).
+- Switch between Automatic and Manual with `keepresso mode`,
+  `keepresso://mode?set=automatic`, the Set Keepresso Mode Shortcuts
+  action, or the `set_mode` MCP tool. MCP can also start and stop sessions.
+  Battery and thermal pauses still take priority. Suggested by @gbettineschi
+  in [#47](https://github.com/gyorgysh/keepresso/pull/47), with the
+  manual-timer use case discussed in [#43](https://github.com/gyorgysh/keepresso/pull/43)
+  and [#54](https://github.com/gyorgysh/keepresso/issues/54).
+- Preferences ▸ Automation lets you turn off start, stop, and mode commands
+  from apps and scripts. The setting is on by default. Event hooks can also
+  run when the mode changes.
+- `keepresso status --json` reports what holds the session, the current mode,
+  safety pauses, automation permissions, and live power and display
+  readings. The trigger labels reflect the groups that match. Focus names
+  and permission-gated trigger details stay out of the output. Session
+  ownership and thermal readings were proposed by @gbettineschi
+  ([#44](https://github.com/gyorgysh/keepresso/pull/44),
+  [#49](https://github.com/gyorgysh/keepresso/pull/49),
+  [#50](https://github.com/gyorgysh/keepresso/pull/50)).
+- Scheduled AI Runs finds recurring Hermes Agent cron jobs in the default
+  and named profiles and wakes the Mac before their next run. Paused,
+  finished, and one-time jobs are skipped. Keepresso reads the schedule
+  without reading the job prompt. Suggested by @balllaan
+  ([#59](https://github.com/gyorgysh/keepresso/issues/59)).
+- Preferences has a Notifications tab for session, safety, and hotspot
+  alerts. It grew out of @gbettineschi’s proposal to make the low-battery
+  pause alert optional ([#53](https://github.com/gyorgysh/keepresso/pull/53)).
+- The menu header has a Preferences gear. Open Gaming & Streaming,
+  Keyboard Cleaner, Public Wi-Fi, or Headless Setup from Preferences ▸ Tools.
+  Welcome, About, Check for Updates, and Support are under Help on the same
+  tab.
+- Customize Menu has a Gaming & Streaming layout with manual and automatic
+  AWDL controls, game CPU priority, and controller activity. You can also
+  add those controls to your own layout.
+- After a feature asks for an administrator password, the menu offers the
+  administrator helper in a dismissible card above Show more.
+- Added guides for contributing, reporting security issues, and using the
+  Keepresso name and artwork.
+
+### Changed
+
+- Add conditions and groups above the trigger list. AI agent setup is in
+  Manage Hooks, below the rules.
+- Preferences, Gaming & Streaming, Headless Setup, and Public Wi-Fi use
+  grouped settings rows. The Activity tab uses the Keepresso cup for the
+  app's own power assertions.
 
 ### Fixed
 
-- **Idle agent sessions stop holding the Mac awake.** Sessions with no fresh
-  activity no longer keep the trigger held after their records go stale.
-  Reported by @schmijan (#56).
-- **Monthly scheduled wakes land on the right days.** Codex monthly rules
-  with last-day values such as -1 now wake on the last days of each month
-  instead of dropping those days, and cron schedules handle the repeated hour
-  when clocks go back. Reported by @gbettineschi (#58).
-- **Closed-lid protection stays on for the whole session.** When the helper
-  is not installed and macOS drops the sleep override mid-session, the
-  fallback watchdog puts it back within seconds. Contributed by @sam-gurdus
-  (#57).
-- **Closed-display holds are released when brewing stops.** A hold that lands
-  late, after the session already ended or the option was switched off, is
-  released instead of keeping the sleep override on. Contributed by
-  @gbettineschi (#51).
-- **The lid-closed thermal guard keeps its cooldown.** Releasing the sleep
-  override no longer disarms the thermal pause before the Mac has cooled.
-  Contributed by @gbettineschi (#46).
-- **Fan control works on M5 Macs.** The helper probes both spellings of the
-  fan mode key, since M5 firmware uses a lowercase variant. Contributed by
-  @nexmoe (#37).
-- **Display sleep prevention holds at zero brightness.** With "Stay on at 0%
-  brightness" selected, closing the lid keeps the display assertion instead
-  of letting the panel idle-sleep and lock the session. Contributed by
-  @sam-gurdus (#36).
-- **Claude Code from the `claude-code@latest` Homebrew cask is recognized.**
-  Its version now counts, so the StopFailure hook is written and a turn ended
-  by an API error stops holding the session. Contributed by @schmijan (#55).
-- **Waking up no longer acts on pre-sleep readings.** After sleep, triggers
-  wait for a fresh process scan before deciding, so stale data cannot restart
-  a session. Contributed by @gbettineschi (#39).
-- **Muting the hotspot alert no longer drops the connection.** Turning off
-  the connect notification keeps an in-progress connection running.
-- **Clearing a leftover closed-display hold by hand now prompts when it needs
-  your password**, instead of failing without explanation. Only the one
-  unattended clear per run spends the automatic prompt allowance.
-- **A quick restart no longer leaves closed-display protection off.**
-  Watchdog flags now carry the run that created them, so the old loop cannot
-  remove the new run's flag.
-- **Test Fans waits out slow firmware unlocks** instead of reporting failure
-  on the first refused write.
+- With “Stay on at 0% brightness” selected, Keepresso holds the display
+  awake for remote sessions. The display assertion fix was contributed by
+  @sam-gurdus ([#36](https://github.com/gyorgysh/keepresso/pull/36)).
+  Keepresso restores brightness before idle dimming takes over when the lid
+  opens. If the panel won't dim, Keepresso puts it to sleep and explains
+  why in the menu.
+- The fallback watchdog reapplies a sleep override that drops while the lid
+  is closed. Contributed by @sam-gurdus
+  ([#57](https://github.com/gyorgysh/keepresso/pull/57)). Rapid restarts no
+  longer let an old watchdog remove the new one's flag.
+- Ending a session releases late closed-display holds, contributed by
+  @gbettineschi ([#51](https://github.com/gyorgysh/keepresso/pull/51)).
+  The helper and fallback watchdog retry sleep restoration after a failed
+  write. Clearing a leftover hold by hand shows the password prompt when
+  needed, and an older state reading can no longer overwrite the current
+  toggle.
+- Releasing the closed-display sleep override no longer ends a thermal
+  pause before the Mac cools. Contributed by @gbettineschi
+  ([#46](https://github.com/gyorgysh/keepresso/pull/46)).
+- Triggers wait for fresh process readings after wake. Focus rules also
+  discard stale readings and stop matching “is off” if the reader is
+  disabled or the reading is unverified. The process refresh was
+  contributed by @gbettineschi ([#39](https://github.com/gyorgysh/keepresso/pull/39))
+  following the DarkWake investigation in [#38](https://github.com/gyorgysh/keepresso/pull/38).
+- An unreadable required trigger group stays unmatched. Older Keepresso
+  builds use a stricter fallback when they can't represent the full rule.
+- Idle agent records expire, and the CPU fallback counts each process
+  scan once. Reported by @schmijan ([#56](https://github.com/gyorgysh/keepresso/issues/56)),
+  with CPU sampling investigated by @gbettineschi
+  ([#40](https://github.com/gyorgysh/keepresso/pull/40)).
+- Keepresso recognizes Claude Code's version from the `claude-code@latest`
+  Homebrew cask and installs the StopFailure hook, so API failures release
+  the agent trigger. Contributed by @schmijan
+  ([#55](https://github.com/gyorgysh/keepresso/pull/55)).
+- Codex wakes support last-day-of-month schedules such as `-1`. Cron
+  schedules also handle the repeated hour when clocks go back. Reported by
+  @gbettineschi ([#58](https://github.com/gyorgysh/keepresso/issues/58)).
+- Fan control supports M5 Macs. Fan boost and Test Fans wait for firmware
+  that takes a few attempts to unlock, and Test Fans distinguishes a
+  successful boost from fans that were already running fast. M5 support
+  contributed by @nexmoe ([#37](https://github.com/gyorgysh/keepresso/pull/37)).
+- Muting the hotspot alert lets an in-progress connection finish.
+- Keyboard Cleaner can restore the keyboard without blocking the worker
+  threads it needs to finish.
 
 ## [1.30.0] - 2026-11-10
 

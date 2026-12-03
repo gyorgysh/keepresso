@@ -2206,7 +2206,7 @@ private struct AutomationTab: View {
                         }
                         .buttonStyle(.borderless)
                         .help("Edit hook")
-                        Toggle("", isOn: Binding(
+                        Toggle(isOn: Binding(
                             get: { hook.enabled },
                             set: { enabled in
                                 var hooks = model.eventHooks
@@ -2215,7 +2215,9 @@ private struct AutomationTab: View {
                                     model.eventHooks = hooks
                                 }
                             }
-                        ))
+                        )) {
+                            Text(hook.event.label)
+                        }
                         .labelsHidden()
                         .toggleStyle(.switch)
                     }

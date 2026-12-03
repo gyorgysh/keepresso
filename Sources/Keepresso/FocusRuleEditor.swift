@@ -79,6 +79,12 @@ struct FocusRuleEditor: View {
                         }
                     }
                     if connection.readerEnabled {
+                        if readerFailing {
+                            Button("Re-check") {
+                                connection.setReaderEnabled(true)
+                                connection.refresh(eagerReader: true)
+                            }
+                        }
                         Button("Disable reader") { connection.setReaderEnabled(false) }
                     }
                 }

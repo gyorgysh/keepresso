@@ -145,6 +145,7 @@ private let awdlUp = "/sbin/ifconfig awdl0 up"
     runner.failNext = true
     engine.clientDisconnected(1)
     #expect(!engine.isIdle)
+    #expect(engine.canRetire)
     #expect(state.value(for: .sleepDisabled) == "0")
 
     engine.sleepTick()
@@ -190,6 +191,7 @@ private final class Locked<Value>: @unchecked Sendable {
     _ = engine.setAWDLHold(client: 1, holding: true)
     _ = engine.setSleepHold(client: 2, holding: true)
     #expect(!engine.isIdle)
+    #expect(!engine.canRetire)
 
     engine.clientDisconnected(1)
     #expect(runner.commands.contains(awdlUp))

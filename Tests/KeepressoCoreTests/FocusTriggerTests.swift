@@ -5,7 +5,8 @@ import Testing
 @Test func focusReaderRequiresAnExplicitCountAndName() {
     #expect(FocusReading(shortcutOutput: "Keepresso:0:\n") == .inactive)
     #expect(FocusReading(shortcutOutput: "Keepresso:1:Deep work") == .active("Deep work"))
-    for invalid in [nil, "", "Work", "Keepresso:", "Keepresso:1:", "Keepresso:0:Work", "Keepresso:2:Work", "Keepresso:1:A\nB"] {
+    for invalid in [nil, "", "Work", "Keepresso:", "Keepresso:1:", "Keepresso:0:Work", "Keepresso:2:Work",
+                    "Keepresso:1:A\nB", "Keepresso:1:A\rB", "Keepresso:1:A\r\nB"] {
         #expect(FocusReading(shortcutOutput: invalid) == .unavailable)
     }
 }
@@ -13,6 +14,8 @@ import Testing
 @MainActor
 @Test func focusChangesGateGroupedRulesAndProtectFocusNames() throws {
     let source = FocusObservations()
+    source.allowsOffRules = true
+    source.readingIsVerified = true
     let factory = TriggerFactory(focus: source)
     let on = TriggerRule.focus(FocusRule(name: "Work", isOn: true))
     let off = TriggerRule.focus(FocusRule(name: "Work", isOn: false))
@@ -44,6 +47,8 @@ import Testing
 
 @Test func focusNamesMatchRegardlessOfLetterCase() {
     let source = FocusObservations()
+    source.allowsOffRules = true
+    source.readingIsVerified = true
     source.knownNames = ["work"]
     source.systemNames = ["Work"]
     source.reading = .active("WORK")
@@ -55,25 +60,45 @@ import Testing
 }
 
 @Test func groupedRuleSetsStayReadableByOlderVersions() throws {
-    let focus = TriggerRule.focus(FocusRule(name: "Work", isOn: true))
-    let set = RuleSet(groups: [RuleGroup(combine: .all, rules: [focus, .externalDisplay]),
+    let set = RuleSet(groups: [RuleGroup(combine: .all, rules: [.audioPlaying, .externalDisplay]),
                                RuleGroup(rules: [.controllerConnected])], groupCombine: CombineMode.all)
     let data = try JSONEncoder().encode(set)
     #expect(try JSONDecoder().decode(RuleSet.self, from: data) == set)
     // RuleGroup decodes exactly the pre-grouping flat format.
     let legacy = try JSONDecoder().decode(RuleGroup.self, from: data)
-    #expect(legacy.combine == .any)
-    #expect(legacy.rules == [focus, .externalDisplay, .controllerConnected])
+    #expect(legacy.combine == .all)
+    #expect(legacy.rules == [.audioPlaying, .externalDisplay, .controllerConnected])
     // A single group still writes only the flat format.
-    let flat = try JSONSerialization.jsonObject(with: JSONEncoder().encode(RuleSet(combine: .all, rules: [focus])))
+    let flat = try JSONSerialization.jsonObject(with: JSONEncoder().encode(RuleSet(combine: .all, rules: [.externalDisplay])))
     #expect(Set(try #require(flat as? [String: Any]).keys) == ["combine", "rules"])
 }
 
-@Test func groupsWhoseRulesThisVersionCannotReadAreDropped() throws {
+@Test func olderVersionsCannotSilentlyIgnoreARequiredFocusCondition() throws {
+    let focus = TriggerRule.focus(FocusRule(name: "Work", isOn: true))
+    let flat = RuleSet(combine: .all, rules: [focus, .externalDisplay])
+    let grouped = RuleSet(groups: flat.groups + [RuleGroup(rules: [.gaming])], groupCombine: .all)
+    for ruleSet in [flat, grouped] {
+        let data = try JSONEncoder().encode(ruleSet)
+        #expect(try JSONDecoder().decode(RuleSet.self, from: data) == ruleSet)
+        #expect(try JSONDecoder().decode(RuleGroup.self, from: data).rules.isEmpty)
+    }
+}
+
+@Test func anUnreadableRequiredGroupCannotTurnAnANDIntoASingleRule() throws {
     let json = #"{"groups":[{"combine":"any","rules":[{"futureRule":{}}]},{"combine":"any","rules":[{"externalDisplay":{}}]}],"groupCombine":"all"}"#
     let set = try JSONDecoder().decode(RuleSet.self, from: Data(json.utf8))
-    #expect(set.groups.count == 1)
+    #expect(set.groups.count == 2)
+    #expect(set.groups[0].rules.isEmpty)
     #expect(set.rules == [.externalDisplay])
+    let data = try JSONEncoder().encode(set)
+    #expect(try JSONDecoder().decode(RuleSet.self, from: data) == set)
+    #expect(try JSONDecoder().decode(RuleGroup.self, from: data).rules.isEmpty)
+}
+
+@Test func anUnreadableConditionInvalidatesOnlyItsConjunction() throws {
+    let json = #"{"groups":[{"combine":"all","rules":[{"futureRule":{}},{"externalDisplay":{}}]},{"rules":[{"gaming":{}}]}],"groupCombine":"any"}"#
+    let set = try JSONDecoder().decode(RuleSet.self, from: Data(json.utf8))
+    #expect(set.groups == [RuleGroup(rules: [.gaming])])
 }
 
 @MainActor
@@ -184,6 +209,68 @@ private struct FilterUnreadable: Error {}
     await connection.refresh()?.value
     #expect(runs == 4)
     #expect(connection.reading == .noConnectedFocus)
+}
+
+@MainActor
+@Test func focusReaderDiscardsAResultFromBeforeAFilterChangeAndClearsFailedReadings() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var now = 0.0
+    var filter: String?
+    var direct = FocusReading.active("Work")
+    let connection = makeConnection(defaults, now: { now }, filter: { filter }, shortcut: { direct })
+    let off = FocusRule(name: "Work", isOn: false)
+    connection.setReaderEnabled(true)
+    await connection.refresh()?.value
+    #expect(connection.reading == .active("Work"))
+    #expect(connection.observations.matches(off) == false)
+
+    now += 11
+    filter = "Personal"
+    direct = .active("Personal")
+    await connection.refresh()?.value
+    #expect(connection.reading == .active("Personal"))
+    #expect(connection.observations.matches(off) == true)
+
+    now += 11
+    filter = nil
+    direct = .inactive
+    await connection.refresh()?.value
+    #expect(connection.reading == .inactive)
+    #expect(connection.observations.matches(off) == true)
+
+    now += 20
+    direct = .unavailable
+    await connection.refresh()?.value
+    #expect(connection.reading == .inactive)
+    now += 11
+    await connection.refresh()?.value
+    #expect(connection.reading == .noConnectedFocus)
+    #expect(connection.observations.matches(off) == nil)
+
+    now += 11
+    filter = "Manually typed name"
+    await connection.refresh()?.value
+    #expect(connection.reading == .active("Manually typed name"))
+    #expect(connection.observations.matches(off) == nil)
+}
+
+@MainActor
+@Test func disablingFocusReaderStopsSavedOffRulesEvenWhenAKnownFilterIsActive() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var filter: String?
+    let connection = makeConnection(defaults, now: { 0 }, filter: { filter }, shortcut: { .active("Work") })
+    connection.setReaderEnabled(true)
+    await connection.refresh()?.value
+    filter = "Personal"
+    connection.setReaderEnabled(false)
+    await connection.refresh()?.value
+    #expect(connection.reading == .active("Personal"))
+    #expect(connection.observations.matches(FocusRule(name: "Work", isOn: false)) == nil)
+    #expect(connection.observations.matches(FocusRule(name: "Personal", isOn: true)) == true)
 }
 
 @MainActor

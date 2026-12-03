@@ -11,7 +11,7 @@ public enum FocusReading: Equatable, Sendable {
 
     public init(shortcutOutput: String?) {
         guard let line = shortcutOutput?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !line.contains("\n") else { self = .unavailable; return }
+              line.rangeOfCharacter(from: .newlines) == nil else { self = .unavailable; return }
         if line == "Keepresso:0:" { self = .inactive; return }
         let prefix = "Keepresso:1:"
         guard line.hasPrefix(prefix) else { self = .unavailable; return }
@@ -48,6 +48,8 @@ public final class FocusObservations: FocusMonitoring {
     public var knownNames: Set<String> = []
     /// Only a system-reported name can be safely compared with the reader after filter removal.
     public var systemNames: Set<String> = []
+    var allowsOffRules = false
+    var readingIsVerified = false
 
     public init() {}
 
@@ -60,7 +62,7 @@ public final class FocusObservations: FocusMonitoring {
     }
 
     public func matches(_ rule: FocusRule) -> Bool? {
-        guard isKnown(rule.name) else { return nil }
+        guard isKnown(rule.name), rule.isOn || allowsOffRules else { return nil }
         switch reading {
         case .unavailable:
             return nil
@@ -68,7 +70,7 @@ public final class FocusObservations: FocusMonitoring {
             // A removed filter also reads this way, so it can prove "on" false but never "off" true.
             return rule.isOn ? false : nil
         case .inactive, .active:
-            guard rule.isOn || isSystemName(rule.name) else { return nil }
+            guard rule.isOn || (readingIsVerified && isSystemName(rule.name)) else { return nil }
             if case .active(let name) = reading { return FocusRule.sameName(name, rule.name) == rule.isOn }
             return !rule.isOn
         }

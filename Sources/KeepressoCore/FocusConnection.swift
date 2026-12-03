@@ -19,6 +19,7 @@ public final class FocusConnection {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var readerFailures = 0
     @ObservationIgnored private var readerDueAt: TimeInterval = 0
+    @ObservationIgnored private var lastFilterReading: FocusReading?
     @ObservationIgnored private var lastDirect: (reading: FocusReading, at: TimeInterval)?
     private let defaults: UserDefaults
     private static let systemNamesKey = "verifiedSystemFocusNames"
@@ -56,10 +57,12 @@ public final class FocusConnection {
         readerEnabled = defaults.bool(forKey: Self.readerKey)
         observations.knownNames = Set(names)
         observations.systemNames = Set(defaults.stringArray(forKey: Self.systemNamesKey) ?? [])
+        observations.allowsOffRules = readerEnabled
     }
 
     public func setReaderEnabled(_ enabled: Bool) {
         readerEnabled = enabled
+        observations.allowsOffRules = enabled
         defaults.set(enabled, forKey: Self.readerKey)
         readerResponding = nil
         readerFailures = 0
@@ -81,12 +84,13 @@ public final class FocusConnection {
         refreshTask = nil
         startedAt = nil
         refreshedAt = nil
+        lastFilterReading = nil
         lastDirect = nil
         if readerFailures == 0 { readerDueAt = 0 }
     }
 
-    /// Starts a read when one is due. `needsReader` is false when no rule depends on
-    /// proving a Focus off. `eagerReader` skips the reader's normal spacing (not its
+    /// Starts a read when one is due. `needsReader` allows the optional shortcut to
+    /// resolve a missing filter. `eagerReader` skips the reader's normal spacing (not its
     /// failure backoff), for the editor while the user is setting it up.
     @discardableResult
     public func refresh(needsReader: Bool = true, eagerReader: Bool = false) -> Task<Void, Never>? {
@@ -97,7 +101,6 @@ public final class FocusConnection {
               refreshedAt.map({ instant - $0 >= Self.refreshInterval }) ?? true else { return refreshTask }
         startedAt = instant
         let token = generation
-        let readerDue = readerEnabled && needsReader && (instant >= readerDueAt || (eagerReader && readerFailures == 0))
         refreshTask = Task {
             var result: FocusReading
             do {
@@ -107,17 +110,24 @@ public final class FocusConnection {
                 result = .unavailable
             }
             guard token == generation, !Task.isCancelled else { return }
+            if lastFilterReading != result {
+                lastFilterReading = result
+                lastDirect = nil
+                if readerFailures == 0 { readerDueAt = 0 }
+            }
             var verified = false
             if case .active(let name) = result { verified = observations.isSystemName(name) }
-            if readerDue && !verified {
+            let useReader = readerEnabled && needsReader && !verified
+            if useReader, now() >= readerDueAt || (eagerReader && readerFailures == 0) {
                 let direct = await readShortcut()
                 guard token == generation, !Task.isCancelled else { return }
                 recordReader(direct)
             }
-            if !verified, let lastDirect, now() - lastDirect.at < Self.directLifetime {
+            if useReader, let lastDirect, now() - lastDirect.at < Self.directLifetime {
                 result = lastDirect.reading
+                verified = true
             }
-            publish(result)
+            publish(result, verified: verified)
             startedAt = nil
             refreshedAt = now()
             refreshTask = nil
@@ -156,6 +166,7 @@ public final class FocusConnection {
     private func recordReader(_ direct: FocusReading) {
         let instant = now()
         if direct == .unavailable {
+            lastDirect = nil
             readerFailures += 1
             readerResponding = false
             readerDueAt = instant + min(Self.readerInterval * pow(2, Double(readerFailures)), Self.readerMaxBackoff)
@@ -168,8 +179,9 @@ public final class FocusConnection {
         if case .active(let name) = direct { rememberSystemName(name) }
     }
 
-    private func publish(_ value: FocusReading) {
+    private func publish(_ value: FocusReading, verified: Bool = false) {
         if case .active(let name) = value, !observations.isKnown(name) { remember(name) }
+        if observations.readingIsVerified != verified { observations.readingIsVerified = verified }
         if observations.reading != value { observations.reading = value }
     }
 }

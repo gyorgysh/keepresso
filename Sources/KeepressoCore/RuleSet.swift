@@ -249,6 +249,10 @@ public struct RuleGroup: Codable, Equatable, Sendable {
     /// Forgiving decoder: a corrupt or absurd imported grace must never trap
     /// the `Int(_:)` in ``label`` or linger effectively forever.
     public init(from decoder: Decoder) throws {
+        try self.init(from: decoder, requireReadableConjunction: false)
+    }
+
+    fileprivate init(from decoder: Decoder, requireReadableConjunction: Bool) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         combine = try c.decodeIfPresent(CombineMode.self, forKey: .combine) ?? .any
         var decoded: [TriggerRule] = []
@@ -258,6 +262,10 @@ public struct RuleGroup: Codable, Equatable, Sendable {
                 if let rule = try? array.decode(TriggerRule.self) {
                     decoded.append(rule)
                 } else {
+                    if combine == .all, requireReadableConjunction {
+                        rules = []
+                        return
+                    }
                     _ = try? array.decode(DiscardedRule.self)
                 }
                 if array.currentIndex == before { break }
@@ -267,7 +275,8 @@ public struct RuleGroup: Codable, Equatable, Sendable {
     }
 }
 
-/// The outer operator joins groups. A single group uses the original flat wire format.
+/// The outer operator joins groups. Single groups use the flat wire format
+/// whenever it preserves their requirements for older readers.
 public struct RuleSet: Codable, Equatable, Sendable {
     public var groups: [RuleGroup]
     public var groupCombine: CombineMode
@@ -289,26 +298,43 @@ public struct RuleSet: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if container.contains(.groups) {
-            // A group whose rules this version cannot read would otherwise never match.
-            let groups = try container.decode([RuleGroup].self, forKey: .groups).filter { !$0.rules.isEmpty }
-            self.init(groups: groups,
-                      groupCombine: try container.decodeIfPresent(CombineMode.self, forKey: .groupCombine) ?? .any)
+            let mode = try container.decodeIfPresent(CombineMode.self, forKey: .groupCombine) ?? .any
+            var encodedGroups = try container.nestedUnkeyedContainer(forKey: .groups)
+            var groups: [RuleGroup] = []
+            while !encodedGroups.isAtEnd {
+                let group = try RuleGroup(from: encodedGroups.superDecoder(), requireReadableConjunction: true)
+                if mode == .all || !group.rules.isEmpty { groups.append(group) }
+            }
+            self.init(groups: groups, groupCombine: mode)
         } else {
             self.init(groups: [try RuleGroup(from: decoder)])
         }
     }
 
     public func encode(to encoder: Encoder) throws {
-        if groups.count == 1 {
+        let rules = self.rules
+        let containsFocus = rules.contains {
+            if case .focus = $0 { return true }
+            return false
+        }
+        if groups.count == 1, combine == .any || !containsFocus || rules.count <= 1 {
             try groups[0].encode(to: encoder)
         } else {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(groups, forKey: .groups)
             try container.encode(groupCombine, forKey: .groupCombine)
-            // Versions before groups read only this flat list, so a downgrade keeps every condition.
+            // Older readers only understand a flat list. Use a stricter test
+            // when flattening would discard an AND requirement.
+            let canFlattenAsAny = groupCombine == .any && groups.allSatisfy {
+                $0.combine == .any || $0.rules.count <= 1
+            }
+            let hasEmptyRequiredGroup = groupCombine == .all && groups.contains { $0.rules.isEmpty }
+            // Pre-Focus readers discard unknown conditions. An empty legacy
+            // rule set avoids silently bypassing a Focus requirement.
+            let legacyRules = hasEmptyRequiredGroup || (!canFlattenAsAny && containsFocus) ? [] : rules
             var legacy = encoder.container(keyedBy: LegacyCodingKeys.self)
-            try legacy.encode(CombineMode.any, forKey: .combine)
-            try legacy.encode(rules, forKey: .rules)
+            try legacy.encode(canFlattenAsAny ? CombineMode.any : .all, forKey: .combine)
+            try legacy.encode(legacyRules, forKey: .rules)
         }
     }
 

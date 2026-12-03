@@ -225,10 +225,11 @@ nonisolated(unsafe) var idleChecks = 0
 idleTimer.schedule(deadline: .now() + 60, repeating: 60)
 idleTimer.setEventHandler {
     if delegate.isIdle { idleChecks += 1 } else { idleChecks = 0 }
+    let retiring = delegate.wantsTermination
     if HelperShutdownPolicy.shouldExit(
         clientCount: delegate.clientCount,
-        holdsIdle: engine.isIdle,
-        terminateRequested: delegate.wantsTermination,
+        holdsIdle: retiring ? engine.canRetire : engine.isIdle,
+        terminateRequested: retiring,
         consecutiveIdleChecks: idleChecks
     ) {
         exit(0)

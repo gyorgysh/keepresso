@@ -497,6 +497,10 @@ final class AppModel {
 
     func removeRule(at index: Int, in group: Int, movingTo destination: Int? = nil) {
         guard groups.indices.contains(group), groups[group].rules.indices.contains(index) else { return }
+        if let destination {
+            guard destination != group, groups.indices.contains(destination),
+                  !groups[destination].rules.contains(groups[group].rules[index]) else { return }
+        }
         editGroups { set in
             let rule = set.groups[group].rules.remove(at: index)
             if let destination { set.groups[destination].rules.append(rule) }
@@ -510,6 +514,14 @@ final class AppModel {
     func updateRule(at index: Int, in group: Int, to rule: TriggerRule) {
         guard groups.indices.contains(group), groups[group].rules.indices.contains(index) else { return }
         editGroups { $0.groups[group].rules[index] = rule }
+    }
+
+    func removeEmptyGroup(at index: Int) {
+        guard groups.count > 1, groups.indices.contains(index), groups[index].rules.isEmpty else { return }
+        editGroups { set in
+            set.groups.remove(at: index)
+            if set.groups.count == 1 { set.groupCombine = .any }
+        }
     }
 
     /// Prompt for a folder to watch for in-progress downloads and add a rule for
@@ -561,22 +573,17 @@ final class AppModel {
             lastProcessWakeTime = wakeTime
             if !isFirstReading { invalidateSleepingObservations() }
         }
-        if tracksFocus { focus.refresh(needsReader: tracksFocusOff) }
+        if tracksFocus { focus.refresh() }
         return gate.triggerObservationsReady()
     }
 
     private var tracksFocus = false
-    /// Only an "is off" rule needs the Shortcuts reader, so "is on" rules never launch it.
-    private var tracksFocusOff = false
-
     private func applyTriggerGate() {
-        let focusRules = rules.compactMap { rule -> FocusRule? in
-            if case .focus(let focusRule) = rule { return focusRule }
-            return nil
-        }
         let wasTracking = tracksFocus
-        tracksFocus = settings.triggersEnabled && !triggersPaused && !focusRules.isEmpty
-        tracksFocusOff = tracksFocus && focusRules.contains { !$0.isOn }
+        tracksFocus = settings.triggersEnabled && !triggersPaused && rules.contains {
+            if case .focus = $0 { return true }
+            return false
+        }
         if wasTracking && !tracksFocus { focus.invalidate() }
         gate.rebuild(
             ruleSet: settings.ruleSet,

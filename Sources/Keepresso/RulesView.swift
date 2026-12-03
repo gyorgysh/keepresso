@@ -39,6 +39,9 @@ struct RulesView: View {
                 Section {
                     groupModePicker(index)
                     RuleGroupEditor(model: model, group: index)
+                    if model.groups.indices.contains(index), model.groups[index].rules.isEmpty {
+                        Button("Remove", role: .destructive) { model.removeEmptyGroup(at: index) }
+                    }
                 } header: {
                     HStack(spacing: 8) {
                         if index > 0 {
@@ -180,7 +183,7 @@ private struct RuleGroupEditor: View {
             if isAddingProcess { processField }
 
             if rules.isEmpty && didAdd == nil {
-                Text("No conditions yet, so the Mac can sleep.")
+                Text(model.groups.count == 1 ? "No conditions yet, so the Mac can sleep." : "No conditions yet")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
