@@ -76,6 +76,8 @@ struct WindowVisibilityReader: NSViewRepresentable {
                 NSWindow.didBecomeKeyNotification,
                 NSWindow.didResignKeyNotification,
                 NSWindow.willCloseNotification,
+                NSWindow.willBeginSheetNotification,
+                NSWindow.didEndSheetNotification,
             ]
             for name in names {
                 tokens.append(NotificationCenter.default.addObserver(
@@ -95,10 +97,13 @@ struct WindowVisibilityReader: NSViewRepresentable {
 
         /// Ordered-out panels can still carry `.visible` in occlusionState;
         /// require AppKit's `isVisible` first, then (unless the host asked to
-        /// ignore coverings) non-occluded.
+        /// ignore coverings) non-occluded. A window with a sheet open counts
+        /// as visible even when covered: the sheet may send the user to
+        /// another app (System Settings, Shortcuts), and unmounting the body
+        /// would dismiss it.
         static func effectivelyVisible(_ window: NSWindow?, ignoreOcclusion: Bool) -> Bool {
             guard let window, window.isVisible else { return false }
-            if ignoreOcclusion { return true }
+            if ignoreOcclusion || window.attachedSheet != nil { return true }
             return window.occlusionState.contains(.visible)
         }
 

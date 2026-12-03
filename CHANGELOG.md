@@ -11,10 +11,11 @@ Versions follow [Semantic Versioning](https://semver.org).
   choose how the groups combine. For example, stay awake while an AI agent
   is working or a download is active, and only on AC power. Requested by
   @AbuBallan ([#60](https://github.com/gyorgysh/keepresso/issues/60)).
-- Use a named macOS Focus as a trigger. Connect it with the Keepresso Focus
-  filter in System Settings. To use an “is off” rule, enable the bundled
-  Keepresso Focus shortcut and turn that Focus on once so Keepresso can
-  verify its name. Requested by @AbuBallan
+- Use macOS Focus as a trigger: stay awake while any Focus is on, while
+  none is, or while a specific Focus (including ones you created) is on or
+  off. Add the bundled Keepresso Focus shortcut once when you create the
+  first Focus rule, then add the Keepresso filter to each Focus you use so
+  Keepresso checks only when that Focus changes. Requested by @AbuBallan
   ([#61](https://github.com/gyorgysh/keepresso/issues/61)).
 - Switch between Automatic and Manual with `keepresso mode`,
   `keepresso://mode?set=automatic`, the Set Keepresso Mode Shortcuts

@@ -270,6 +270,8 @@
 "Resumed, temperature recovered" = "재개됨, 온도 회복됨";
 "%@ Focus is on" = "‘%@’ 집중 모드 켜짐";
 "%@ Focus is off" = "‘%@’ 집중 모드 꺼짐";
+"Any Focus is on" = "집중 모드가 켜져 있음";
+"No Focus is on" = "켜진 집중 모드 없음";
 "Save the hotspot password first." = "먼저 핫스팟 암호를 저장하세요.";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "핫스팟을 찾을 수 없습니다. 휴대폰에서 개인용 핫스팟을 켜세요.";
 "Allow Location access to find Wi-Fi networks." = "Wi-Fi 네트워크를 찾으려면 위치 접근을 허용하세요.";

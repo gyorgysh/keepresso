@@ -4,8 +4,10 @@
 # commit both files together.
 #
 # The shortcut prints one line that FocusReading(shortcutOutput:) parses:
-#   Keepresso:0:        no Focus is on
-#   Keepresso:1:<name>  the named Focus is on
+#   Keepresso:<count>:         no Focus is on
+#   Keepresso:<count>:<name>   the named Focus is on
+# Only the name decides. Some macOS versions report a count of 0 while a
+# Focus is on, so the count is ignored.
 #
 # Signing needs macOS with the shortcuts tool and a network connection. The
 # signature differs on every run, so the output never matches byte for byte.

@@ -270,6 +270,8 @@
 "Resumed, temperature recovered" = "Reanudado, temperatura recuperada";
 "%@ Focus is on" = "El modo de concentración “%@” está activado";
 "%@ Focus is off" = "El modo de concentración “%@” está desactivado";
+"Any Focus is on" = "Hay un modo de concentración activado";
+"No Focus is on" = "No hay ningún modo de concentración activado";
 "Save the hotspot password first." = "Guarda primero la contraseña del punto de acceso.";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "No se encontró el punto de acceso. Activa el punto de acceso personal en tu teléfono.";
 "Allow Location access to find Wi-Fi networks." = "Permite el acceso a la ubicación para buscar redes Wi-Fi.";

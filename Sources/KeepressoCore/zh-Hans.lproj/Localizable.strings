@@ -270,6 +270,8 @@
 "Resumed, temperature recovered" = "已恢复，温度已恢复";
 "%@ Focus is on" = "%@专注模式已打开";
 "%@ Focus is off" = "%@专注模式已关闭";
+"Any Focus is on" = "任一专注模式已打开";
+"No Focus is on" = "未打开任何专注模式";
 "Save the hotspot password first." = "请先保存热点密码。";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "未找到热点。请在手机上开启个人热点。";
 "Allow Location access to find Wi-Fi networks." = "允许位置访问以查找 Wi-Fi 网络。";

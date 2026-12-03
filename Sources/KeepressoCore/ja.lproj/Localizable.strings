@@ -270,6 +270,8 @@
 "Resumed, temperature recovered" = "再開、温度が回復";
 "%@ Focus is on" = "%@集中モードがオン";
 "%@ Focus is off" = "%@集中モードがオフ";
+"Any Focus is on" = "いずれかの集中モードがオン";
+"No Focus is on" = "集中モードがすべてオフ";
 "Save the hotspot password first." = "先にホットスポットのパスワードを保存してください。";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "ホットスポットが見つかりません。スマートフォンでインターネット共有を有効にしてください。";
 "Allow Location access to find Wi-Fi networks." = "Wi-Fiネットワークの検索には位置情報へのアクセスを許可してください。";

@@ -270,6 +270,8 @@
 "Resumed, temperature recovered" = "Ripreso, temperatura rientrata";
 "%@ Focus is on" = "La full immersion %@ è attiva";
 "%@ Focus is off" = "La full immersion %@ è disattivata";
+"Any Focus is on" = "Una full immersion è attiva";
+"No Focus is on" = "Nessuna full immersion attiva";
 "Save the hotspot password first." = "Salva prima la password dell’hotspot.";
 "Hotspot not found. Enable Personal Hotspot on your phone." = "Hotspot non trovato. Attiva l’hotspot personale sul telefono.";
 "Allow Location access to find Wi-Fi networks." = "Consenti l’accesso alla posizione per trovare reti Wi-Fi.";

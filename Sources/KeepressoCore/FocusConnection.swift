@@ -1,187 +1,135 @@
 import Foundation
 import Observation
 
-/// Reads the current Focus from the Keepresso Focus filter, and optionally from the
-/// Keepresso Focus shortcut, which is the only source that can prove a Focus is off.
+/// Reads the current Focus by running the Keepresso Focus shortcut, which uses the
+/// Shortcuts "Get Current Focus" action. It sees every Focus, including custom,
+/// scheduled, and synced ones, and needs no extra permission.
+///
+/// Every run shows the Shortcuts indicator in the menu bar, so once the Keepresso
+/// Focus filter has reported a change, runs happen on filter deliveries and only
+/// rarely on a timer.
 @MainActor
 @Observable
 public final class FocusConnection {
     public let observations = FocusObservations()
     public private(set) var names: [String]
     public var reading: FocusReading { observations.reading }
-    public private(set) var readerEnabled: Bool
-    /// Nil until the reader has been tried since it was enabled.
-    public private(set) var readerResponding: Bool?
+    /// Nil until the shortcut has run once, then whether the last run answered.
+    public private(set) var shortcutResponding: Bool?
+    public private(set) var checking = false
+    /// Whether a Keepresso Focus filter has reported a change on this Mac.
+    public private(set) var filterSeen: Bool
 
-    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var readTask: Task<Void, Never>?
     @ObservationIgnored private var startedAt: TimeInterval?
-    @ObservationIgnored private var refreshedAt: TimeInterval?
+    @ObservationIgnored private var answeredAt: TimeInterval?
+    @ObservationIgnored private var attemptedAt: TimeInterval?
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var readerFailures = 0
-    @ObservationIgnored private var readerDueAt: TimeInterval = 0
-    @ObservationIgnored private var lastFilterReading: FocusReading?
-    @ObservationIgnored private var lastDirect: (reading: FocusReading, at: TimeInterval)?
     private let defaults: UserDefaults
-    private static let systemNamesKey = "verifiedSystemFocusNames"
-    private static let namesKey = "verifiedFocusNames"
-    private static let readerKey = "focusReaderEnabled"
+    private static let namesKey = "focusNames"
+    private static let filterSeenKey = "focusFilterSeen"
 
-    /// How often the filter is read.
-    public static let refreshInterval: TimeInterval = 10
-    /// Running the shortcut launches a process, so it runs less often than the filter read.
-    public static let readerInterval: TimeInterval = 30
-    /// A reader that keeps failing (never imported, deleted, renamed) is retried at most this rarely.
-    public static let readerMaxBackoff: TimeInterval = 600
-    /// How long a reader answer stands in for a fresh one between reader runs.
-    public static let directLifetime: TimeInterval = 90
-    /// A read still running after this long is abandoned.
+    /// How often the shortcut runs while a Focus rule is in use and no filter reports changes.
+    public static let pollInterval: TimeInterval = 15
+    /// With a filter reporting changes, a slow safety net for a Focus that has no filter.
+    public static let filterPollInterval: TimeInterval = 600
+    /// A run still going after this long is abandoned.
     public static let stuckAfter: TimeInterval = 20
-    /// A published reading older than this no longer counts.
-    public static let staleAfter: TimeInterval = 30
+
+    public var refreshInterval: TimeInterval { filterSeen ? Self.filterPollInterval : Self.pollInterval }
+    /// A reading older than this no longer counts, so a few failed runs drop it.
+    var staleAfter: TimeInterval { refreshInterval * 3 + 5 }
 
     private let now: () -> TimeInterval
-    private let readFilter: () async throws -> String?
     private let readShortcut: () async -> FocusReading
 
-    /// `readFilter` throws when the filter cannot be read and returns nil when no
-    /// Focus linked to it is on.
     public init(defaults: UserDefaults,
                 now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-                readFilter: @escaping () async throws -> String?,
                 readShortcut: @escaping () async -> FocusReading) {
         self.now = now
-        self.readFilter = readFilter
         self.readShortcut = readShortcut
         self.defaults = defaults
         names = defaults.stringArray(forKey: Self.namesKey) ?? []
-        readerEnabled = defaults.bool(forKey: Self.readerKey)
-        observations.knownNames = Set(names)
-        observations.systemNames = Set(defaults.stringArray(forKey: Self.systemNamesKey) ?? [])
-        observations.allowsOffRules = readerEnabled
+        filterSeen = defaults.bool(forKey: Self.filterSeenKey)
     }
 
-    public func setReaderEnabled(_ enabled: Bool) {
-        readerEnabled = enabled
-        observations.allowsOffRules = enabled
-        defaults.set(enabled, forKey: Self.readerKey)
-        readerResponding = nil
-        readerFailures = 0
-        readerDueAt = 0
-        invalidate()
+    /// A Keepresso Focus filter turned on or off: read the Focus on the next refresh.
+    public func filterDidChange() {
+        if !filterSeen {
+            filterSeen = true
+            defaults.set(true, forKey: Self.filterSeenKey)
+        }
+        invalidate(keepReading: true)
+    }
+
+    /// Runs the shortcut now, for example while the user is setting it up.
+    public func checkNow() async {
+        guard !checking else { return }
+        checking = true
+        defer { checking = false }
+        invalidate(keepReading: true)
+        await refresh()?.value
     }
 
     /// Forgets the current reading, for example after the Mac wakes.
-    public func invalidate() {
-        requestRefresh()
-        publish(.unavailable)
-    }
+    public func invalidate() { invalidate(keepReading: false) }
 
-    /// Reads again on the next refresh but keeps the current reading until then,
-    /// so a repeated filter delivery does not blink a held rule off.
-    public func requestRefresh() {
+    private func invalidate(keepReading: Bool) {
         generation += 1
-        refreshTask?.cancel()
-        refreshTask = nil
+        readTask?.cancel()
+        readTask = nil
         startedAt = nil
-        refreshedAt = nil
-        lastFilterReading = nil
-        lastDirect = nil
-        if readerFailures == 0 { readerDueAt = 0 }
-    }
-
-    /// Starts a read when one is due. `needsReader` allows the optional shortcut to
-    /// resolve a missing filter. `eagerReader` skips the reader's normal spacing (not its
-    /// failure backoff), for the editor while the user is setting it up.
-    @discardableResult
-    public func refresh(needsReader: Bool = true, eagerReader: Bool = false) -> Task<Void, Never>? {
-        let instant = now()
-        if let startedAt, instant - startedAt > Self.stuckAfter { invalidate() }
-        if let refreshedAt, instant - refreshedAt > Self.staleAfter { invalidate() }
-        guard refreshTask == nil,
-              refreshedAt.map({ instant - $0 >= Self.refreshInterval }) ?? true else { return refreshTask }
-        startedAt = instant
-        let token = generation
-        refreshTask = Task {
-            var result: FocusReading
-            do {
-                let name = try await readFilter()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                result = name.isEmpty ? .noConnectedFocus : .active(name)
-            } catch {
-                result = .unavailable
-            }
-            guard token == generation, !Task.isCancelled else { return }
-            if lastFilterReading != result {
-                lastFilterReading = result
-                lastDirect = nil
-                if readerFailures == 0 { readerDueAt = 0 }
-            }
-            var verified = false
-            if case .active(let name) = result { verified = observations.isSystemName(name) }
-            let useReader = readerEnabled && needsReader && !verified
-            if useReader, now() >= readerDueAt || (eagerReader && readerFailures == 0) {
-                let direct = await readShortcut()
-                guard token == generation, !Task.isCancelled else { return }
-                recordReader(direct)
-            }
-            if useReader, let lastDirect, now() - lastDirect.at < Self.directLifetime {
-                result = lastDirect.reading
-                verified = true
-            }
-            publish(result, verified: verified)
-            startedAt = nil
-            refreshedAt = now()
-            refreshTask = nil
+        attemptedAt = nil
+        if !keepReading {
+            answeredAt = nil
+            publish(.unavailable)
         }
-        return refreshTask
     }
 
+    /// Starts a run when one is due.
+    @discardableResult
+    public func refresh() -> Task<Void, Never>? {
+        let instant = now()
+        if let startedAt, instant - startedAt > Self.stuckAfter { invalidate(keepReading: true) }
+        if let answeredAt, instant - answeredAt > staleAfter {
+            self.answeredAt = nil
+            publish(.unavailable)
+        }
+        guard readTask == nil,
+              attemptedAt.map({ instant - $0 >= refreshInterval }) ?? true else { return readTask }
+        startedAt = instant
+        attemptedAt = instant
+        let token = generation
+        readTask = Task {
+            let result = await readShortcut()
+            guard token == generation, !Task.isCancelled else { return }
+            if result == .unavailable {
+                if shortcutResponding != false { shortcutResponding = false }
+            } else {
+                if shortcutResponding != true { shortcutResponding = true }
+                answeredAt = now()
+                publish(result)
+            }
+            startedAt = nil
+            readTask = nil
+        }
+        return readTask
+    }
+
+    /// Adds a name to the list offered when picking a Focus.
     public func remember(_ rawName: String) {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        // Another instance (an intent run before the app finished launching) may have stored names too.
-        var merged = defaults.stringArray(forKey: Self.namesKey) ?? []
-        for known in names + [name] where !merged.contains(where: { FocusRule.sameName($0, known) }) {
-            merged.append(known)
-        }
-        storeNames(merged)
+        var merged = names.filter { !FocusRule.sameName($0, name) }
+        merged.append(name)
+        merged.sort { $0.localizedStandardCompare($1) == .orderedAscending }
+        if merged != names { names = merged }
+        if defaults.stringArray(forKey: Self.namesKey) != merged { defaults.set(merged, forKey: Self.namesKey) }
     }
 
-    private func rememberSystemName(_ name: String) {
-        var merged = defaults.stringArray(forKey: Self.systemNamesKey) ?? []
-        if !merged.contains(where: { FocusRule.sameName($0, name) }) { merged.append(name) }
-        observations.systemNames = Set(merged)
-        defaults.set(merged.sorted(), forKey: Self.systemNamesKey)
-        // Prefer the spelling the system uses over a hand-typed one.
-        let stored = defaults.stringArray(forKey: Self.namesKey) ?? names
-        storeNames(stored.filter { !FocusRule.sameName($0, name) } + [name])
-    }
-
-    private func storeNames(_ list: [String]) {
-        let sorted = list.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        observations.knownNames = Set(sorted)
-        if sorted != names { names = sorted }
-        if defaults.stringArray(forKey: Self.namesKey) != sorted { defaults.set(sorted, forKey: Self.namesKey) }
-    }
-
-    private func recordReader(_ direct: FocusReading) {
-        let instant = now()
-        if direct == .unavailable {
-            lastDirect = nil
-            readerFailures += 1
-            readerResponding = false
-            readerDueAt = instant + min(Self.readerInterval * pow(2, Double(readerFailures)), Self.readerMaxBackoff)
-            return
-        }
-        readerFailures = 0
-        if readerResponding != true { readerResponding = true }
-        readerDueAt = instant + Self.readerInterval
-        lastDirect = (direct, instant)
-        if case .active(let name) = direct { rememberSystemName(name) }
-    }
-
-    private func publish(_ value: FocusReading, verified: Bool = false) {
-        if case .active(let name) = value, !observations.isKnown(name) { remember(name) }
-        if observations.readingIsVerified != verified { observations.readingIsVerified = verified }
+    private func publish(_ value: FocusReading) {
+        // Prefer the spelling the system reports over a hand-typed one.
+        if case .active(let name) = value, !names.contains(name) { remember(name) }
         if observations.reading != value { observations.reading = value }
     }
 }
