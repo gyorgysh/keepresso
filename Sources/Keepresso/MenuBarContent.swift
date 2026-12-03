@@ -171,11 +171,13 @@ struct MenuBarContent: View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
-            helperNotice
+            helperWarning
 
             heldByLine
 
             standardMenuSections
+
+            helperInstallTip
 
             expandToggleRow
         }
@@ -273,7 +275,7 @@ struct MenuBarContent: View {
             && (model.closedDisplayEnabled || model.closedDisplayBusy || model.closedDisplayError != nil))
             || (brewingOnlyHidden && (model.closedDisplayAutoBusy || model.closedDisplayAutoError != nil))
         VStack(alignment: .leading, spacing: layout.density.spacing) {
-            helperNotice
+            helperWarning
             if (session.pausedByBattery || session.pausedByThermal) && !visible.contains(.statusCaption) {
                 Text(statusDetail).font(type.caption).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -299,6 +301,7 @@ struct MenuBarContent: View {
                     .buttonStyle(.menuRow)
                     .disabled(preview != nil)
             }
+            helperInstallTip
             if layout.showExpandToggle { expandToggleRow.disabled(preview != nil) }
         }
     }
@@ -530,23 +533,39 @@ struct MenuBarContent: View {
 
     private var lidPolicyControl: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("If the lid shuts")
-                .accessibilityHidden(true)
-            Picker("If the lid shuts", selection: Binding(
-                get: { model.closedLidDisplayPolicy },
-                set: { model.closedLidDisplayPolicy = $0 }
-            )) {
-                ForEach(ClosedLidDisplayPolicy.allCases, id: \.self) { policy in
-                    Text(policy.label).tag(policy)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("If the lid shuts").accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    lidPolicyPicker.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("If the lid shuts")
+                        .font(type.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    lidPolicyPicker
                 }
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
             Text(model.displayDarkeningReason ?? model.closedLidDisplayPolicy.explanation)
                 .font(type.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var lidPolicyPicker: some View {
+        Picker("If the lid shuts", selection: Binding(
+            get: { model.closedLidDisplayPolicy },
+            set: { model.closedLidDisplayPolicy = $0 }
+        )) {
+            ForEach(ClosedLidDisplayPolicy.allCases, id: \.self) { policy in
+                Text(policy.label).tag(policy)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .controlSize(.small)
     }
 
     private var advancedBrewingOnly: some View {
@@ -571,6 +590,7 @@ struct MenuBarContent: View {
             Text(session.pausedByBattery || session.pausedByThermal ? L("Paused") : (session.isActive ? L("Brewing") : L("Idle")))
                 .font(style == .card ? type.headline : type.body.weight(.medium))
             Spacer(minLength: 0)
+            headerPreferencesButton
         }
         .padding(style == .card ? 10 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -642,7 +662,6 @@ struct MenuBarContent: View {
         if model.triggersEnabled {
             modeSwitch
         }
-
         leaseBanner
 
         if model.triggersEnabled && !model.triggersPaused {
@@ -974,8 +993,10 @@ struct MenuBarContent: View {
                     .contentTransition(.numericText())
                     .animation(.linear(duration: 0.25), value: statusDetail)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
+        .padding(.trailing, 28 * type.scale)
+        .overlay(alignment: .topTrailing) { headerPreferencesButton }
         .padding(.vertical, 8)
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -987,6 +1008,19 @@ struct MenuBarContent: View {
         .animation(.easeInOut(duration: 0.35), value: session.isActive)
         .modifier(ShakeEffect(animatableData: CGFloat(session.refusedStarts)))
         .animation(.easeInOut(duration: 0.45), value: session.refusedStarts)
+    }
+
+    private var headerPreferencesButton: some View {
+        Button { open(KeepressoApp.preferencesWindowID) } label: {
+            Image(systemName: "gearshape")
+                .font(type.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 24 * type.scale, height: 24 * type.scale)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Preferences"))
+        .help(L("Preferences"))
     }
 
     private struct ShakeEffect: GeometryEffect {
@@ -1001,36 +1035,53 @@ struct MenuBarContent: View {
     }
 
     @ViewBuilder
-    private var helperNotice: some View {
-        if preview == nil {
-            if model.helperAttention != nil {
-                helperAttentionBanner
-            } else if model.showsHelperInstallTip {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .top, spacing: 8) {
-                        Text("Install the administrator helper to use these controls without repeated password prompts.")
-                            .font(type.caption)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Button { model.dismissHelperInstallTip() } label: {
-                            Image(systemName: "xmark")
+    private var helperWarning: some View {
+        if preview == nil, model.helperAttention != nil {
+            helperAttentionBanner
+        }
+    }
+
+    @ViewBuilder
+    private var helperInstallTip: some View {
+        if preview == nil, model.showsHelperInstallTip {
+            HStack(alignment: .top, spacing: 8) {
+                SettingIcon(systemName: "lock.shield", size: 24 * type.scale)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Administrator helper")
+                        .font(type.callout.weight(.medium))
+                    Text("Use these controls without repeated password prompts.")
+                        .font(type.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Group {
+                        if model.helper.awaitingApproval {
+                            Button("Open Login Items") { model.helper.openApprovalSettings() }
+                        } else {
+                            Button("Install Helper…") { model.installHelper() }
+                                .disabled(model.helperOperationInFlight)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L("Dismiss helper tip"))
                     }
-                    if model.helper.awaitingApproval {
-                        Button("Open Login Items") { model.helper.openApprovalSettings() }
-                    } else {
-                        Button("Install Helper…") { model.installHelper() }
-                            .disabled(model.helperOperationInFlight)
-                    }
+                    .controlSize(.small)
+                    .font(type.caption)
                     if let error = model.helper.lastError {
-                        Text(error).font(type.caption).foregroundStyle(.secondary)
+                        Text(error)
+                            .font(type.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .padding(8)
-                .menuPreviewCard(preview: false, cornerRadius: 8, tint: Color.keepressoBrew.opacity(0.10), followsClarity: true)
+                Spacer(minLength: 0)
+                Button { model.dismissHelperInstallTip() } label: {
+                    Image(systemName: "xmark")
+                        .font(type.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20 * type.scale, height: 20 * type.scale)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Dismiss helper tip"))
             }
+            .padding(8)
+            .menuPreviewCard(preview: false, cornerRadius: 8, tint: Color.keepressoBrew.opacity(0.10), followsClarity: true)
         }
     }
 

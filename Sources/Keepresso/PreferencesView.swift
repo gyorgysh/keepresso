@@ -27,6 +27,7 @@ struct PreferencesView: View {
         case disk = "Disk"
         case display = "Display"
         case activity = "Activity"
+        case tools = "Tools"
 
         var id: String { rawValue }
     }
@@ -69,13 +70,14 @@ struct PreferencesView: View {
     @ViewBuilder
     private var content: some View {
         switch section {
-        case .general: GeneralTab(updater: updater, model: model)
+        case .general: GeneralTab(model: model)
         case .triggers: TriggersTab(model: model)
         case .notifications: NotificationsTab(model: model)
         case .automation: AutomationTab(model: model)
         case .disk: DiskTab(model: model)
         case .display: DisplayTab(model: model)
         case .activity: ActivityTab(model: model)
+        case .tools: ToolsTab(updater: updater)
         }
     }
 }
@@ -83,14 +85,8 @@ struct PreferencesView: View {
 
 /// The section switcher across the top of the Preferences window.
 ///
-/// This was a segmented `Picker`, which fit until macOS 27 started giving
-/// every segment the width of the widest label. Seven equal segments ask for
-/// 655pt in English and 865pt in German against the 540pt this window has, so
-/// the strip ran off both edges with the first and last labels sliced in half.
-///
-/// A plain row of tab buttons sizes each tab to its own label again, and steps
-/// the text down a point at a time until the whole row fits, so no language
-/// runs off the edge. Widest today is Polish at 536pt, on the 12pt step.
+/// Each tab sizes to its localized title. Tighter spacing and type keep the
+/// full strip visible in languages with longer labels.
 private struct SectionTabs: View {
     @Binding var selection: PreferencesView.Section
 
@@ -99,7 +95,8 @@ private struct SectionTabs: View {
             row(size: 13, padding: 12, minimumScale: 1)
             row(size: 13, padding: 8, minimumScale: 1)
             row(size: 12, padding: 6, minimumScale: 1)
-            row(size: 11, padding: 5, minimumScale: 0.8)
+            row(size: 11, padding: 5, minimumScale: 1)
+            row(size: 11, padding: 3, minimumScale: 0.9)
         }
         .frame(maxWidth: .infinity)
     }
@@ -154,6 +151,73 @@ private struct SectionTab: View {
     private var plate: Color {
         if isSelected { return Color.keepressoBrew.opacity(0.14) }
         return hovering ? Color.primary.opacity(0.06) : .clear
+    }
+}
+
+
+private struct ToolsTab: View {
+    let updater: any Updating
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Form {
+            Section {
+                shortcut("Headless Setup", icon: "macmini",
+                         subtitle: "Check sleep, power, and remote access settings for an unattended Mac.") {
+                    openWindow(id: KeepressoApp.setupWindowID)
+                }
+                shortcut("Gaming & Streaming", icon: "gamecontroller.fill",
+                         subtitle: "Check network latency and adjust gaming controls.") {
+                    openWindow(id: KeepressoApp.streamingWindowID)
+                }
+                shortcut("Keyboard Cleaner", icon: "keyboard",
+                         subtitle: "Temporarily lock the keys while you clean.") {
+                    openWindow(id: KeepressoApp.keyboardCleanerWindowID)
+                }
+                shortcut("Public Wi-Fi", icon: "wifi",
+                         subtitle: "Open a network login page or troubleshoot your connection.") {
+                    openWindow(id: KeepressoApp.wifiAssistantWindowID)
+                }
+            } header: {
+                SettingsHeader("Tools")
+            }
+
+            Section {
+                shortcut("Welcome to Keepresso…", icon: "sparkles") {
+                    openWindow(id: KeepressoApp.welcomeWindowID)
+                }
+                shortcut("About Keepresso", icon: "info.circle") {
+                    openWindow(id: KeepressoApp.aboutWindowID)
+                }
+                shortcut(updater.updateAvailable ? "Update available…" : "Check for Updates…",
+                         icon: "arrow.down.circle") {
+                    updater.checkForUpdates()
+                }
+                .disabled(!updater.canCheckForUpdates)
+                shortcut("Support Keepresso…", icon: "heart") {
+                    NSWorkspace.shared.open(AppInfo.donate)
+                }
+            } header: {
+                SettingsHeader("Help")
+            }
+        }
+        .settingsForm()
+    }
+
+    private func shortcut(
+        _ title: LocalizedStringKey, icon: String, subtitle: LocalizedStringKey? = nil, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack {
+                SettingLabel(title, icon: icon, subtitle: subtitle)
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right.square")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -256,10 +320,19 @@ private struct ActivityTab: View {
     private func assertionRow(_ assertion: PowerAssertionInfo) -> some View {
         let isKeepresso = assertion.processName == "Keepresso"
         return HStack(spacing: SettingLabel.spacing) {
-            SettingIcon(
-                systemName: isKeepresso ? "cup.and.saucer.fill" : "bolt.fill",
-                tint: isKeepresso ? .keepressoBrew : .secondary
-            )
+            if isKeepresso {
+                let size = SettingLabel.iconSize
+                BrandCupGlyph(filled: true)
+                    .frame(width: size * 0.66, height: size * 0.55)
+                    .frame(width: size, height: size)
+                    .background(
+                        Color.keepressoBrew.opacity(0.13),
+                        in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+                    )
+                    .accessibilityHidden(true)
+            } else {
+                SettingIcon(systemName: "bolt.fill", tint: .secondary)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(assertion.processName)
                     .font(.callout.weight(.medium))
@@ -300,7 +373,6 @@ private struct ActivityTab: View {
 
 
 private struct GeneralTab: View {
-    let updater: any Updating
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
     @State private var launchAtLogin = LoginItem.isEnabled
@@ -328,17 +400,6 @@ private struct GeneralTab: View {
 
     var body: some View {
         Form {
-            Section {
-                SettingRow("Updates", icon: "arrow.down.circle") {
-                    Button { updater.checkForUpdates() } label: {
-                        Text(updater.updateAvailable ? L("Update available…") : L("Check for Updates…"))
-                    }
-                    .disabled(!updater.canCheckForUpdates)
-                }
-            } header: {
-                SettingsHeader("Updates")
-            }
-
             Section {
                 SettingToggle("Prevent display sleep", isOn: optionBinding(\.preventDisplaySleep), icon: "display")
                 if session.options.preventDisplaySleep && model.brightnessSupported {
@@ -640,20 +701,6 @@ private struct GeneralTab: View {
                 }
             } header: {
                 SettingsHeader("Backup", info: L("Writes everything you've configured (settings, trigger rules, and presets) to a JSON file, to keep as a backup or to carry to another Mac. The file is version-stamped and checked on import, so a file from a newer Keepresso is refused rather than half-read. Importing replaces your current configuration and ends any running session."))
-            }
-            Section {
-                SettingRow(
-                    "Welcome",
-                    icon: "hand.wave",
-                    subtitle: "Reopen the first-run welcome, with quick one-click setup for how you use your Mac."
-                ) {
-                    Button("Show Welcome Screen\u{2026}") {
-                        NSApp.activate(ignoringOtherApps: true)
-                        openWindow(id: KeepressoApp.welcomeWindowID)
-                    }
-                }
-            } header: {
-                SettingsHeader("Welcome")
             }
         }
         .settingsForm()
@@ -1126,6 +1173,14 @@ private struct GeneralTab: View {
 private struct TriggersTab: View {
     @Bindable var model: AppModel
     @State private var newPresetName = ""
+    @State private var showsAgentHooks = false
+
+    private var hasAgentCondition: Bool {
+        model.rules.contains { rule in
+            if case .agentActivity = rule { return true }
+            return false
+        }
+    }
 
     var body: some View {
         Form {
@@ -1153,22 +1208,57 @@ private struct TriggersTab: View {
                 SettingsHeader("Triggers", info: L("A trigger is a condition Keepresso watches, checked once a second. With triggers on, they take over: Keepresso starts brewing the moment your conditions are met and stops when they aren't, so you never leave the Mac awake by accident. The menu then shows an Automatic and Manual switch: Manual sets the triggers aside without touching your rules, until you switch back or relaunch Keepresso."))
             }
             if model.triggersEnabled {
+                RulesView(model: model)
+                if hasAgentCondition {
+                    Section {
+                        SettingRow("AI agent hooks", icon: "app.connected.to.app.below.fill",
+                                   subtitle: "Hooks report when a connected agent is working.") {
+                            Button("Manage Hooks…") { showsAgentHooks = true }
+                        }
+                    }
+                }
                 Section {
                     presetRows
                 } header: {
                     SettingsHeader("Presets", info: L("A preset is a named bundle of trigger rules you apply in one click. The built-ins cover common setups (AI Agent, Meetings, Cloud Gaming, Remote Control, and more), and applying one replaces your current rules. Save your own rules under a name to reuse them or move between setups. Renaming a built-in makes it yours, and Keepresso stops updating it. \u{201C}Restore default presets\u{201D} brings back any built-in you removed."))
                 }
-                Section {
-                    RulesView(model: model)
-                } header: {
-                    RulesView.combineHeader(model: model)
-                }
             }
         }
         .settingsForm()
-        .onAppear { model.refreshAgentHookStatuses() }
+        .sheet(isPresented: $showsAgentHooks) { agentHooksSheet }
         .animation(.snappy(duration: 0.25), value: model.triggersEnabled)
         .animation(.snappy(duration: 0.25), value: model.triggersPaused)
+    }
+
+    private var agentHooksSheet: some View {
+        VStack(spacing: 0) {
+            HStack {
+                SettingLabel("AI agent hooks", icon: "app.connected.to.app.below.fill",
+                             subtitle: "Hooks report when a connected agent is working.")
+                Spacer()
+                Button("Done") { showsAgentHooks = false }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(16)
+
+            Divider()
+
+            Form {
+                Section {
+                    let tools = model.agentSetupTools
+                    if tools.isEmpty {
+                        Text("No supported agent tools found.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(tools, id: \.self) { tool in
+                        AgentHookConnectionRow(model: model, tool: tool)
+                    }
+                }
+            }
+            .settingsForm()
+        }
+        .frame(width: 460, height: 420)
+        .onAppear { model.refreshAgentHookStatuses() }
     }
 
     @ViewBuilder

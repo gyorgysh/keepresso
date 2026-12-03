@@ -4,77 +4,118 @@ import KeepressoCore
 struct RulesView: View {
     @Bindable var model: AppModel
     @State private var addingGroup = false
+    @State private var newGroupCombine = CombineMode.any
+
+    private var hasMultipleGroups: Bool { model.groups.count > 1 }
+    private var groupLogicHelp: String {
+        L("Each group is checked first. For example, if one group matches an AI agent or a download and another matches AC power, All (AND) requires activity and AC power.")
+    }
 
     var body: some View {
-        ForEach(model.groups.indices, id: \.self) { index in
-            if model.groups.count > 1 {
-                if index > 0 {
-                    Text(model.settings.ruleSet.groupCombine == .any ? "OR" : "AND")
-                        .font(.caption.bold()).foregroundStyle(.secondary)
+        Section {
+            if hasMultipleGroups {
+                SettingPicker("Match groups", selection: Binding(
+                    get: { model.settings.ruleSet.groupCombine },
+                    set: { mode in model.editGroups { $0.groupCombine = mode } }
+                ), icon: "square.stack", info: groupLogicHelp) {
+                    combineChoices
                 }
-                HStack {
-                    Text(L("Group %d", index + 1))
-                    Spacer()
-                    Self.modePicker(Binding(
-                        get: { model.groups.indices.contains(index) ? model.groups[index].combine : .any },
-                        set: { mode in model.editGroups { $0.groups[index].combine = mode } }
-                    ))
-                }
-            }
-            RuleGroupEditor(model: model, group: index)
-        }
-        if !model.rules.isEmpty {
-            Button("Add group…") { addingGroup = true }
-                .popover(isPresented: $addingGroup) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        RuleGroupEditor(model: model, group: model.groups.count, didAdd: { addingGroup = false })
-                    }
-                    .padding()
-                }
-        }
-    }
-
-    static func modePicker(_ selection: Binding<CombineMode>) -> some View {
-        Picker("When", selection: selection) {
-            Text("any").tag(CombineMode.any)
-            Text("all").tag(CombineMode.all)
-        }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .fixedSize()
-    }
-
-    static func combineHeader(model: AppModel) -> some View {
-        HStack(spacing: 6) {
-            Text("When")
-            modePicker(Binding(
-                get: { model.settings.ruleSet.combine },
-                set: { mode in model.editGroups { set in
-                    if set.groups.count == 1 { set.groups[0].combine = mode }
-                    else { set.groupCombine = mode }
-                } }
-            ))
-            if model.groups.count > 1 {
-                Text("of these groups match")
             } else {
-                Text("of these are true:")
-                InfoButton(text: L("\u{201C}any\u{201D} keeps the Mac awake while at least one condition holds, so the rules pile up: add three and any of them is enough. \u{201C}all\u{201D} needs every one true at once, which narrows things down (on AC power and an external display connected means only while docked). Conditions are checked once a second, and Keepresso stops brewing as soon as they stop being met."))
+                groupModePicker(0)
+                RuleGroupEditor(model: model, group: 0)
+            }
+        } header: {
+            HStack {
+                SettingsHeader("Conditions")
+                Spacer()
+                if !model.rules.isEmpty {
+                    addGroupButton
+                }
+            }
+        }
+
+        if hasMultipleGroups {
+            ForEach(model.groups.indices, id: \.self) { index in
+                Section {
+                    groupModePicker(index)
+                    RuleGroupEditor(model: model, group: index)
+                } header: {
+                    HStack(spacing: 8) {
+                        if index > 0 {
+                            Text(model.settings.ruleSet.groupCombine == .any ? "OR" : "AND")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(.secondary.opacity(0.12), in: Capsule())
+                        }
+                        SettingsHeader(verbatim: L("Group %d", index + 1))
+                    }
+                }
             }
         }
     }
 
+    private var addGroupButton: some View {
+        Button {
+            newGroupCombine = model.settings.ruleSet.groupCombine
+            addingGroup = true
+        } label: {
+            Label("Add group…", systemImage: "square.stack.badge.plus")
+        }
+        .buttonStyle(.borderless)
+        .popover(isPresented: $addingGroup) {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsHeader(verbatim: L("Group %d", model.groups.count + 1), info: groupLogicHelp)
+                    .font(.headline)
+                if !hasMultipleGroups {
+                    Picker("Match groups", selection: $newGroupCombine) { combineChoices }
+                        .fixedSize()
+                }
+                Text("Choose a condition to start the new group.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                RuleGroupEditor(
+                    model: model,
+                    group: model.groups.count,
+                    joiningGroupsWith: hasMultipleGroups ? nil : newGroupCombine,
+                    didAdd: { addingGroup = false }
+                )
+            }
+            .padding()
+        }
+    }
+
+    private func groupModePicker(_ index: Int) -> some View {
+        SettingPicker("Match conditions", selection: Binding(
+            get: { model.groups.indices.contains(index) ? model.groups[index].combine : .any },
+            set: { mode in
+                guard model.groups.indices.contains(index) else { return }
+                model.editGroups { $0.groups[index].combine = mode }
+            }
+        ), icon: "checklist", info: L("Any (OR) requires at least one condition. All (AND) requires every condition at the same time.")) {
+            combineChoices
+        }
+    }
+
+    private var combineChoices: some View {
+        Group {
+            Text("Any (OR)").tag(CombineMode.any)
+            Text("All (AND)").tag(CombineMode.all)
+        }
+    }
 }
 
 private struct RuleGroupEditor: View {
     @Bindable var model: AppModel
     let group: Int
+    var joiningGroupsWith: CombineMode?
     var didAdd: (() -> Void)?
     private var rules: [TriggerRule] {
         model.groups.indices.contains(group) ? model.groups[group].rules : []
     }
 
     private func addRule(_ rule: TriggerRule) {
-        model.addRule(rule, to: group)
+        model.addRule(rule, to: group, joiningGroupsWith: joiningGroupsWith)
         didAdd?()
     }
 
@@ -92,6 +133,8 @@ private struct RuleGroupEditor: View {
 
     @State private var focusEditor: FocusEditor?
     @State private var processQuery = ""
+    @State private var isAddingProcess = false
+    @FocusState private var processFocused: Bool
     @State private var timeEditorIndex: Int?
 
     private static let processPresets = ["claude", "codex", "node", "python", "ffmpeg"]
@@ -121,24 +164,7 @@ private struct RuleGroupEditor: View {
     // form's row layout).
     var body: some View {
         Group {
-            if rules.isEmpty && didAdd == nil {
-                Text("No conditions yet, so the Mac can sleep.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
-                    ruleRow(index: index, rule: rule)
-                }
-                if rules.contains(where: isAgentRule) {
-                    ForEach(model.agentSetupTools, id: \.self) { tool in
-                        AgentHookConnectionRow(model: model, tool: tool)
-                    }
-                    .onAppear { model.refreshAgentHookStatuses() }
-                }
-            }
-
-            addConditionMenus
+            addConditionMenu
                 .sheet(item: $focusEditor) { editor in
                     switch editor {
                     case .add:
@@ -150,7 +176,18 @@ private struct RuleGroupEditor: View {
                         }
                     }
                 }
-            processField
+
+            if isAddingProcess { processField }
+
+            if rules.isEmpty && didAdd == nil {
+                Text("No conditions yet, so the Mac can sleep.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
+                ruleRow(index: index, rule: rule)
+            }
 
             if group == 0 && model.machineHasBattery {
                 SettingNote {
@@ -340,11 +377,6 @@ private struct RuleGroupEditor: View {
         }
     }
 
-    private func isAgentRule(_ rule: TriggerRule) -> Bool {
-        if case .agentActivity = rule { return true }
-        return false
-    }
-
     private func agentOptionsMenu(index: Int, agentRule: AgentRule) -> some View {
         Menu {
             Picker("Grace period", selection: Binding(
@@ -422,56 +454,15 @@ private struct RuleGroupEditor: View {
         .help("Network threshold")
     }
 
-    private var addConditionMenus: some View {
-        // The three menu titles run long in some languages (Hungarian roughly
-        // doubles them), and .fixedSize() means an overflowing row widens the
-        // whole tab past the fixed window. Fall back to stacked menus when
-        // one line doesn't fit.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) {
-                addConditionLabel
-                HStack(spacing: 14) { addConditionTrio }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                addConditionLabel
-                VStack(alignment: .leading, spacing: 6) { addConditionTrio }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .padding(.leading, 22)
-            }
+    private var addConditionMenu: some View {
+        Menu {
+            Menu("Power & Display") { powerDisplayItems }
+            Menu("Network & Devices") { networkDevicesItems }
+            Menu("Apps & Activity") { appsActivityItems }
+        } label: {
+            Label("Add condition", systemImage: "plus.circle")
         }
-        .font(.callout)
-    }
-
-    private var addConditionLabel: some View {
-        Label("Add:", systemImage: "plus.circle")
-            .foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder
-    private var addConditionTrio: some View {
-        addMenu("Power & Display", info: L("Conditions Keepresso reads straight from the hardware, with no permission needed: whether you're on AC power, on battery, or charging, and whether an external display is connected. Good for a Mac that should only stay awake while it's docked or plugged in, especially combined with \u{201C}all\u{201D} to mean exactly that.")) {
-            powerDisplayItems
-        }
-        addMenu("Network & Devices", info: L("Conditions about what the Mac is connected to or busy with: a chosen Wi-Fi network, a VPN, a Bluetooth device such as headphones or a controller, a mounted volume, or sustained network throughput for a large download, upload, or sync. Reading Wi-Fi names needs Location permission and Bluetooth needs its own, both requested from this menu; the rest ask for nothing.")) {
-            networkDevicesItems
-        }
-        addMenu("Apps & Activity", info: L("Conditions about what you're actually doing: an app running or frontmost, the camera or microphone in use, audio playing, a game in front, an AI agent working, a process by name, a download finishing in a folder you watch, CPU load above a threshold, a time window, or a calendar event in progress. The camera and microphone conditions read only the device's in-use signal (the green dot), never the stream, so neither asks for permission.")) {
-            appsActivityItems
-        }
-    }
-
-    private func addMenu<Items: View>(
-        _ title: LocalizedStringKey,
-        info: String,
-        @ViewBuilder items: () -> Items
-    ) -> some View {
-        HStack(spacing: 2) {
-            Menu { items() } label: { Text(title) }
-            InfoButton(text: info)
-        }
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -578,6 +569,7 @@ private struct RuleGroupEditor: View {
             ForEach(Self.processPresets, id: \.self) { name in
                 Button(name) { addRule(.process(name)) }
             }
+            Button("Other process…") { isAddingProcess = true }
         }
         Section("Downloads") {
             Button("Watch a folder for downloads\u{2026}") { if let url = model.chooseDownloadFolder() { addRule(.downloadInFolder(url)) } }
@@ -611,9 +603,12 @@ private struct RuleGroupEditor: View {
         HStack(spacing: 6) {
             TextField("Other process, e.g. rsync", text: $processQuery)
                 .textFieldStyle(.roundedBorder)
+                .focused($processFocused)
+                .onAppear { processFocused = true }
                 .onSubmit(addProcess)
             Button("Add") { addProcess() }
                 .disabled(processQuery.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel") { isAddingProcess = false }
         }
     }
 
@@ -622,6 +617,7 @@ private struct RuleGroupEditor: View {
         guard !name.isEmpty else { return }
         addRule(.process(name))
         processQuery = ""
+        isAddingProcess = false
     }
 
     @ViewBuilder

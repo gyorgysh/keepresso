@@ -483,11 +483,12 @@ final class AppModel {
         persist()
     }
 
-    func addRule(_ rule: TriggerRule, to group: Int) {
+    func addRule(_ rule: TriggerRule, to group: Int, joiningGroupsWith groupCombine: CombineMode? = nil) {
         guard group == groups.count || groups.indices.contains(group) else { return }
         editGroups { set in
             if group == set.groups.count {
                 set.groups.append(RuleGroup(rules: [rule]))
+                if let groupCombine { set.groupCombine = groupCombine }
             } else if !set.groups[group].rules.contains(rule) {
                 set.groups[group].rules.append(rule)
             }
