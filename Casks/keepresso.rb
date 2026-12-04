@@ -10,8 +10,8 @@
 #   (shasum -a 256 dist/Keepresso-<version>.dmg), then commit to the tap.
 # The `livecheck` block lets `brew livecheck` notice new GitHub releases.
 cask "keepresso" do
-  version "1.30.0"
-  sha256 "dca52220ee843892b450c9f1ae57f762281f2fbd8207df13809a1f936c098075"
+  version "1.31.0"
+  sha256 "de5a36185b75042bf3936adab7e68bdc369eb086df9fa579f4f8f0c7915e084c"
 
   url "https://github.com/gyorgysh/keepresso/releases/download/v#{version}/Keepresso-#{version}.dmg"
   name "Keepresso"
