@@ -165,6 +165,49 @@ extension ButtonStyle where Self == MenuRowButtonStyle {
     static var menuRow: MenuRowButtonStyle { MenuRowButtonStyle() }
 }
 
+struct PanelIconButtonStyle: ButtonStyle {
+    var systemName: String
+    var size: CGFloat = 24
+    var hoverTurn: Double = 45
+
+    func makeBody(configuration: Configuration) -> some View {
+        PanelIcon(configuration: configuration, style: self)
+    }
+
+    private struct PanelIcon: View {
+        let configuration: ButtonStyleConfiguration
+        let style: PanelIconButtonStyle
+        @State private var isHovering = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        private var engaged: Bool { isHovering || configuration.isPressed }
+
+        var body: some View {
+            Image(systemName: engaged ? style.systemName + ".fill" : style.systemName)
+                .font(.system(size: style.size * 0.56, weight: .medium))
+                .symbolRenderingMode(.monochrome)
+                .contentTransition(.symbolEffect(.replace.downUp))
+                .foregroundStyle(engaged ? AnyShapeStyle(Color.keepressoBrew) : AnyShapeStyle(.secondary))
+                .rotationEffect(.degrees(engaged && !reduceMotion ? style.hoverTurn : 0))
+                .frame(width: style.size, height: style.size)
+                .background {
+                    RoundedRectangle(cornerRadius: style.size * 0.28, style: .continuous)
+                        .fill(Color.keepressoBrew.opacity(configuration.isPressed ? 0.2 : 0.13))
+                        .scaleEffect(engaged || reduceMotion ? 1 : 0.6)
+                        .opacity(engaged ? 1 : 0)
+                }
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.9 : 1)
+                .contentShape(Rectangle())
+                .animation(
+                    reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.7),
+                    value: engaged
+                )
+                .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+                .onHover { isHovering = $0 }
+        }
+    }
+}
+
 /// How much to grow the app's own surfaces (the menu panel, the welcome
 /// window) for readability on very dense screens: native 4K/5K modes and
 /// laptop "More Space" modes pack so many points per inch that a point is

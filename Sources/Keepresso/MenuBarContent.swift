@@ -1012,13 +1012,9 @@ struct MenuBarContent: View {
 
     private var headerPreferencesButton: some View {
         Button { open(KeepressoApp.preferencesWindowID) } label: {
-            Image(systemName: "gearshape")
-                .font(type.callout.weight(.medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 24 * type.scale, height: 24 * type.scale)
-                .contentShape(Rectangle())
+            EmptyView()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelIconButtonStyle(systemName: "gearshape", size: 26 * type.scale))
         .accessibilityLabel(Text("Preferences"))
         .help(L("Preferences"))
     }
