@@ -198,7 +198,13 @@ public final class ClosedDisplayController {
             // post-close zero. Without either, retry next tick rather than
             // zeroing a level that could never be handed back.
             guard let target = litBrightnessTarget() else {
-                if displayPower.builtInIsAsleep() == false { fallBackToSleep() }
+                // A panel that already reads dark meets the policy: macOS
+                // darkens the built-in when the lid shuts (GitHub #13), and
+                // sleeping the display here would lock the remote session the
+                // policy exists for (#18). Only an unreadable panel falls back.
+                if brightness.currentBrightness() == nil, displayPower.builtInIsAsleep() == false {
+                    fallBackToSleep()
+                }
                 return
             }
             guard brightness.applyBrightness(0) else { fallBackToSleep(); return }
