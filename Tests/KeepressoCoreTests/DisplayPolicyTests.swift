@@ -328,6 +328,75 @@ private final class FakeClock: @unchecked Sendable {
 }
 
 @MainActor
+private func makeAwakePanelHarness(
+    brightness: Double?
+) -> (controller: ClosedDisplayController, lid: PolicyFakeLid, sleeper: PolicyFakeSleeper, panel: PolicyFakeBrightness, clock: FakeClock) {
+    let lid = PolicyFakeLid(closed: true)
+    let sleeper = PolicyFakeSleeper()
+    let panel = PolicyFakeBrightness()
+    panel.current = brightness
+    let power = PolicyFakePower()
+    power.asleep = false // a remote session woke the display under the shut lid
+    let clock = FakeClock()
+    let controller = ClosedDisplayController(
+        control: PolicyFakeSleepControl(),
+        lid: lid,
+        externalDisplay: PolicyFakeMonitor(),
+        displaySleeper: sleeper,
+        displayPower: power,
+        brightness: panel,
+        now: { clock.now }
+    )
+    return (controller, lid, sleeper, panel, clock)
+}
+
+@MainActor
+@Test func zeroBrightnessKeepsAnAlreadyDarkPanelAwakeWithoutARestoreTarget() async {
+    // The lid shut before any open-lid sample (or the policy was picked with
+    // the lid already shut), and macOS has darkened the panel itself. The
+    // policy is met: sleeping the display would lock the remote session.
+    let h = makeAwakePanelHarness(brightness: 0)
+    await h.controller.refresh()
+    h.controller.policy = .zeroBrightness
+    for _ in 0..<4 {
+        h.controller.tick()
+        h.clock.advance(ClosedDisplayController.resleepGrace)
+    }
+    #expect(h.sleeper.sleepNowCallCount == 0)
+    #expect(h.panel.setCalls.isEmpty)
+    #expect(!h.controller.isFallingBackToDisplaySleep)
+    #expect(h.controller.lastDecisionReason == nil)
+}
+
+@MainActor
+@Test func zeroBrightnessStillFallsBackWhenAnAwakePanelCannotBeRead() async {
+    let h = makeAwakePanelHarness(brightness: nil)
+    await h.controller.refresh()
+    h.controller.policy = .zeroBrightness
+    h.controller.tick()
+    #expect(h.sleeper.sleepNowCallCount == 1)
+    #expect(h.controller.isFallingBackToDisplaySleep)
+}
+
+@MainActor
+@Test func zeroBrightnessDimsAPanelThatLightsUpLaterAndRestoresIt() async {
+    let h = makeAwakePanelHarness(brightness: 0)
+    await h.controller.refresh()
+    h.controller.policy = .zeroBrightness
+    h.controller.tick()
+    #expect(h.panel.setCalls.isEmpty)
+
+    h.panel.current = 0.6
+    h.controller.tick()
+    #expect(h.panel.setCalls == [0])
+    #expect(h.sleeper.sleepNowCallCount == 0)
+
+    h.lid.closed = false
+    h.controller.tick()
+    #expect(h.panel.setCalls == [0, 0.6])
+}
+
+@MainActor
 @Test func restoreRetriesAnUnreadablePanel() async {
     let h = makeHarness()
     await h.controller.refresh()
