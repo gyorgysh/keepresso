@@ -177,18 +177,13 @@ public final class SessionController {
 
     private var preDimLevel: Double?
 
-    private var preKeyboardLevel: Double?
-
-    /// Last panel / keyboard levels observed while the lid was open. The first
-    /// clamshell tick is too late to sample: macOS has already zeroed the
-    /// keyboard (and the built-in panel often drops out of the display lists),
-    /// so a live read would capture 0 and a restore would leave the keys dark
+    /// Last panel level observed while the lid was open. The first clamshell
+    /// tick is too late to sample: the built-in panel often drops out of the
+    /// display lists, so a live read would be nil and the panel would stay lit
     /// (see GitHub #13). Sampled only on ``DisplayReading/usable`` ticks.
     private var lastOpenPanelLevel: Double?
-    private var lastOpenKeyboardLevel: Double?
 
     private var clamshellPanelForced = false
-    private var clamshellKeyboardForced = false
 
     static let activityPokeInterval: TimeInterval = 30
 
@@ -392,7 +387,6 @@ public final class SessionController {
         safetyPausedManual = nil
         lastDisplayReading = .unknown
         restorePanelBrightness()
-        restoreKeyboardBrightness()
         assertions.releaseAll()
         reminder?.cancelPending()
         guard wasActive else { return }
@@ -574,8 +568,7 @@ public final class SessionController {
     ///   - display: lid and external-monitor layout. ``.lidShutNoExternal``
     ///     drops the display assertion unless zero-brightness mode needs it;
     ///     ``.lidShutWithExternal`` keeps it for the external and forces the
-    ///     built-in panel and keyboard dark when
-    ///     prevent-display-sleep is on. `.unknown` reuses the last known
+    ///     built-in panel dark when prevent-display-sleep is on. `.unknown` reuses the last known
     ///     reading so a lid-property flutter or an out-of-band reconcile cannot
     ///     thrash the assertion; with no prior reading it fails open as usable.
     public func reconcile(
@@ -761,15 +754,18 @@ public final class SessionController {
     }
 
     /// - **Lid shut** (either external layout, prevent-display-sleep on): force
-    ///   the built-in panel and keyboard backlight to 0. A shut lid means the
-    ///   built-in should emit nothing, and macOS offers no way to sleep one
-    ///   display: `displaysleepnow` takes every display down, so with an
-    ///   external attached brightness is the only lever there is. With no
-    ///   external, ``ClosedDisplayController`` applies the selected panel
-    ///   policy while the sleep override is active. External
-    ///   displays and keyboards are untouched either way: this seam only addresses the
-    ///   built-in. Restore targets come from the last open-lid sample (not a
-    ///   live read after macOS has already zeroed them).
+    ///   the built-in panel to 0. A shut lid means the built-in display should
+    ///   emit nothing, and macOS offers no way to sleep one display:
+    ///   `displaysleepnow` takes every display down, so with an external
+    ///   attached brightness is the only lever there is. With no external,
+    ///   ``ClosedDisplayController`` applies the selected panel policy while
+    ///   the sleep override is active. External displays and the keyboard are
+    ///   untouched: this seam only addresses the built-in panel. Panel restore
+    ///   targets come from the last open-lid sample (not a live read after
+    ///   macOS has already zeroed the panel).
+    /// - **Keyboard**: macOS owns clamshell, ambient-light and idle lighting.
+    ///   A keyboard brightness write can persist a mute or change its automatic
+    ///   curve, so temporary panel darkness must not write keyboard settings.
     private func maybeDim(systemIdleSeconds: TimeInterval?, display: DisplayReading = .unknown) {
         let canTouch = isActive && !leaseHeld && options.preventDisplaySleep
 
@@ -779,11 +775,10 @@ public final class SessionController {
 
         if canTouch, display == .lidShutWithExternal || display == .lidShutNoExternal {
             // The lid policy watchdog owns the built-in panel in standalone
-            // closed-display mode. Keep the keyboard dark independently.
+            // closed-display mode.
             forceClamshellDark(dimPanel: display == .lidShutWithExternal || !closedDisplayOwnsPanel)
             return
         }
-        restoreKeyboardBrightness()
 
         guard canTouch,
               let threshold = options.dimDisplayAfter,
@@ -805,15 +800,12 @@ public final class SessionController {
         }
     }
 
-    /// Remember panel and keyboard levels while the lid is open. Used as the
-    /// clamshell restore target so we never learn macOS's post-close zero.
+    /// Remember the panel level while the lid is open. Used as the clamshell
+    /// restore target when the built-in panel drops out of the display lists.
     private func noteOpenBrightnessLevels() {
         if preDimLevel == nil, !clamshellPanelForced,
            let panel = brightness.currentBrightness() {
             lastOpenPanelLevel = panel
-        }
-        if !clamshellKeyboardForced, let keys = brightness.currentKeyboardBrightness() {
-            lastOpenKeyboardLevel = keys
         }
     }
 
@@ -823,7 +815,6 @@ public final class SessionController {
         } else {
             restorePanelBrightness()
         }
-        forceClamshellKeyboardDark()
     }
 
     /// Restore targets prefer a lit reading and fall back to the last open-lid sample.
@@ -854,36 +845,6 @@ public final class SessionController {
         }
     }
 
-    private func forceClamshellKeyboardDark() {
-        guard brightness.isKeyboardSupported else { return }
-        if preKeyboardLevel == nil {
-            if let current = brightness.currentKeyboardBrightness(), current > 0.02 {
-                preKeyboardLevel = current
-                clamshellKeyboardForced = false
-            } else if let open = lastOpenKeyboardLevel {
-                // May be 0 if the user dimmed keys while open; still a real
-                // preference, and safer than capturing macOS's post-close zero
-                // when open was never sampled.
-                preKeyboardLevel = open
-                clamshellKeyboardForced = false
-            }
-        }
-        if preKeyboardLevel != nil {
-            let needsWrite: Bool
-            if !clamshellKeyboardForced {
-                needsWrite = true
-            } else if let current = brightness.currentKeyboardBrightness() {
-                needsWrite = current > 0.02
-            } else {
-                needsWrite = false
-            }
-            if needsWrite {
-                brightness.setKeyboardBrightness(0)
-                clamshellKeyboardForced = true
-            }
-        }
-    }
-
     private func restorePanelBrightness() {
         guard let level = preDimLevel else { return }
         brightness.setBrightness(level)
@@ -892,21 +853,13 @@ public final class SessionController {
         clamshellPanelForced = false
     }
 
-    private func restoreKeyboardBrightness() {
-        guard let level = preKeyboardLevel else { return }
-        brightness.setKeyboardBrightness(level)
-        preKeyboardLevel = nil
-        clamshellKeyboardForced = false
-    }
-
-    /// Restore any panel or keyboard brightness change without ending the
-    /// session, for app termination where ``stop`` isn't called. Brightness is a
-    /// persistent setting the OS won't undo on exit the way it releases power
-    /// assertions, so quitting mid-dim would otherwise leave the panel or keys
-    /// dark. Idempotent and a no-op when nothing was held.
+    /// Restore any panel brightness change without ending the session, for
+    /// app termination where ``stop`` isn't called. Brightness is a persistent
+    /// setting the OS won't undo on exit the way it releases power assertions,
+    /// so quitting mid-dim would otherwise leave the panel dark. Idempotent
+    /// and a no-op when nothing was held.
     public func restoreDisplayBrightness() {
         restorePanelBrightness()
-        restoreKeyboardBrightness()
     }
 
     private func maybePokeActivity(
