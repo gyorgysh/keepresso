@@ -216,16 +216,21 @@ public enum AntigravityHooks {
             + "\"$c\" antigravity-hook \(event) >/dev/null 2>&1; : # \(hookMarker)"
     }
 
+    static let toolEvents: Set<String> = ["PreToolUse", "PostToolUse"]
+
     static func entry(event: String, cliPath: String) -> [String: Any] {
-        [
-            "hooks": [
-                [
-                    "type": "command",
-                    "command": hookCommand(event: event, cliPath: cliPath),
-                    "timeout": 5,
-                ] as [String: Any]
-            ]
+        let hook: [String: Any] = [
+            "type": "command",
+            "command": hookCommand(event: event, cliPath: cliPath),
+            "timeout": 5,
         ]
+        // Antigravity validates model events as flat command hooks; wrapping
+        // them in a matcher group makes the whole hooks.json fail to parse,
+        // which also disables every other tool's hooks in that file.
+        if toolEvents.contains(event) {
+            return ["hooks": [hook]]
+        }
+        return hook
     }
 
     /// Writes Keepresso's hook object, preserving every other author's hooks
@@ -271,7 +276,7 @@ public enum AntigravityHooks {
             guard let groups = value as? [Any],
                   !keepressoCommands(in: groups).isEmpty else { continue }
             changed = true
-            let kept = stripKeepressoGroups(groups)
+            let kept = stripKeepressoEntries(groups)
             if kept.isEmpty {
                 result.removeValue(forKey: event)
             } else {
@@ -291,24 +296,27 @@ public enum AntigravityHooks {
             return report
         }
         let enabled = ((root[hookName] as? [String: Any])?["enabled"] as? Bool) ?? true
-        var commands: [String: [String]] = [:]
+        var found: [String: [KeepressoEntry]] = [:]
         for (_, value) in root {
             guard let object = value as? [String: Any] else { continue }
-            for (event, groups) in object {
-                guard let groups = groups as? [Any] else { continue }
-                let ours = keepressoCommands(in: groups)
+            for (event, entries) in object {
+                guard let entries = entries as? [Any] else { continue }
+                let ours = keepressoEntries(in: entries)
                 guard !ours.isEmpty else { continue }
-                commands[event, default: []].append(contentsOf: ours)
+                found[event, default: []].append(contentsOf: ours)
             }
         }
-        for (event, ours) in commands {
+        for (event, ours) in found {
             guard installedEvents.contains(event) else {
                 report.orphaned.insert(event)
                 continue
             }
+            let expectedFlat = !toolEvents.contains(event)
             if ours.count > 1 {
                 report.duplicated.insert(event)
-            } else if ours[0] != hookCommand(event: event, cliPath: cliPath) || !enabled {
+            } else if ours[0].command != hookCommand(event: event, cliPath: cliPath)
+                || ours[0].isFlat != expectedFlat
+                || !enabled {
                 report.stale.insert(event)
             } else {
                 report.healthy.insert(event)
@@ -330,31 +338,49 @@ public enum AntigravityHooks {
         return report.isHealthy ? .installed : .needsRepair(report)
     }
 
-    static func keepressoCommands(in groups: [Any]) -> [String] {
-        groups.flatMap { group -> [String] in
-            guard let group = group as? [String: Any],
-                  let hooks = group["hooks"] as? [Any] else { return [] }
-            return hooks.compactMap { hook in
-                guard let hook = hook as? [String: Any],
-                      let command = hook["command"] as? String,
-                      command.contains(hookMarker) else { return nil }
-                return command
+    private struct KeepressoEntry {
+        let command: String
+        let isFlat: Bool
+    }
+
+    private static func keepressoEntries(in entries: [Any]) -> [KeepressoEntry] {
+        entries.flatMap { element -> [KeepressoEntry] in
+            guard let element = element as? [String: Any] else { return [] }
+            var found: [KeepressoEntry] = []
+            if let hooks = element["hooks"] as? [Any] {
+                for hook in hooks {
+                    guard let hook = hook as? [String: Any],
+                          let command = hook["command"] as? String,
+                          command.contains(hookMarker) else { continue }
+                    found.append(KeepressoEntry(command: command, isFlat: false))
+                }
             }
+            if let command = element["command"] as? String, command.contains(hookMarker) {
+                found.append(KeepressoEntry(command: command, isFlat: true))
+            }
+            return found
         }
     }
 
-    static func stripKeepressoGroups(_ groups: [Any]) -> [Any] {
-        groups.compactMap { element -> Any? in
-            guard var group = element as? [String: Any],
-                  let hooks = group["hooks"] as? [Any] else { return element }
+    static func keepressoCommands(in entries: [Any]) -> [String] {
+        keepressoEntries(in: entries).map(\.command)
+    }
+
+    static func stripKeepressoEntries(_ entries: [Any]) -> [Any] {
+        entries.compactMap { element -> Any? in
+            guard var element = element as? [String: Any] else { return element }
+            if let command = element["command"] as? String, command.contains(hookMarker) {
+                return nil
+            }
+            guard let hooks = element["hooks"] as? [Any] else { return element }
             let kept = hooks.filter { hook in
                 guard let hook = hook as? [String: Any],
                       let command = hook["command"] as? String else { return true }
                 return !command.contains(hookMarker)
             }
             if kept.isEmpty { return nil }
-            group["hooks"] = kept
-            return group
+            element["hooks"] = kept
+            return element
         }
     }
 

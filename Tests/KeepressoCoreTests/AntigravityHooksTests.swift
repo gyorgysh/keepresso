@@ -222,7 +222,7 @@ private func object(_ data: Data) -> [String: Any] {
 }
 
 
-@Test func installWritesOneGroupPerObservedEvent() {
+@Test func installUsesEachEventsRequiredShape() {
     let data = try! AntigravityHooks.installHooks(into: nil, cliPath: cli)
     let ours = object(data)[AntigravityHooks.hookName] as! [String: Any]
     #expect(ours["enabled"] as? Bool == true)
@@ -230,12 +230,50 @@ private func object(_ data: Data) -> [String: Any] {
     for event in AntigravityHooks.installedEvents {
         let groups = ours[event] as! [Any]
         #expect(groups.count == 1)
-        let hooks = (groups[0] as! [String: Any])["hooks"] as! [Any]
-        let hook = hooks[0] as! [String: Any]
-        #expect(hook["type"] as? String == "command")
-        #expect(hook["timeout"] as? Int == 5)
-        #expect((hook["command"] as! String).contains("antigravity-hook \(event)"))
+        let entry = groups[0] as! [String: Any]
+        if event == "PostToolUse" {
+            let hooks = entry["hooks"] as! [Any]
+            let hook = hooks[0] as! [String: Any]
+            #expect(entry["command"] == nil)
+            #expect(hook["type"] as? String == "command")
+            #expect(hook["timeout"] as? Int == 5)
+            #expect((hook["command"] as! String).contains("antigravity-hook \(event)"))
+        } else {
+            #expect(entry["hooks"] == nil)
+            #expect(entry["type"] as? String == "command")
+            #expect(entry["timeout"] as? Int == 5)
+            #expect((entry["command"] as! String).contains("antigravity-hook \(event)"))
+        }
     }
+}
+
+@Test func legacyNestedModelEventsAreRepairedToFlat() {
+    func legacyEntry(_ event: String) -> [String: Any] {
+        ["hooks": [[
+            "type": "command",
+            "command": AntigravityHooks.hookCommand(event: event, cliPath: cli),
+            "timeout": 5,
+        ] as [String: Any]]]
+    }
+    let legacy = json([
+        AntigravityHooks.hookName: [
+            "enabled": true,
+            "PreInvocation": [legacyEntry("PreInvocation")],
+            "PostToolUse": [legacyEntry("PostToolUse")],
+            "PostInvocation": [legacyEntry("PostInvocation")],
+            "Stop": [legacyEntry("Stop")],
+        ],
+    ])
+    let report = AntigravityHooks.inspect(legacy, cliPath: cli)
+    #expect(report.stale == ["PreInvocation", "PostInvocation", "Stop"])
+    #expect(report.healthy == ["PostToolUse"])
+    #expect(AntigravityHooks.hookInstallState(of: legacy, cliPath: cli) != .installed)
+    let repaired = try! AntigravityHooks.installHooks(into: legacy, cliPath: cli)
+    #expect(AntigravityHooks.hookInstallState(of: repaired, cliPath: cli) == .installed)
+    let ours = object(repaired)[AntigravityHooks.hookName] as! [String: Any]
+    let stop = (ours["Stop"] as! [Any])[0] as! [String: Any]
+    #expect(stop["command"] != nil)
+    #expect(stop["hooks"] == nil)
 }
 
 @Test func installLeavesEveryOtherAuthorsHooksAlone() {
@@ -306,6 +344,28 @@ private func object(_ data: Data) -> [String: Any] {
     let hooks = ((object(removed)["theirs"] as! [String: Any])["Stop"] as! [Any])
         .compactMap { ($0 as! [String: Any])["hooks"] as? [Any] }
         .flatMap { $0 }
+    #expect(hooks.count == 1)
+    #expect((hooks[0] as! [String: Any])["command"] as? String == "./theirs.sh")
+}
+
+@Test func removeSweepsBothFlatAndNestedKeepressoEntries() {
+    let ours = "keepresso antigravity-hook Stop # \(AntigravityHooks.hookMarker)"
+    let mixed = json([
+        "theirs": [
+            "enabled": true,
+            "Stop": [
+                ["type": "command", "command": ours],
+                ["hooks": [
+                    ["type": "command", "command": "./theirs.sh"],
+                    ["type": "command", "command": ours],
+                ]],
+            ],
+        ],
+    ])
+    let root = object(try! AntigravityHooks.removeHooks(from: mixed))
+    let groups = (root["theirs"] as! [String: Any])["Stop"] as! [Any]
+    #expect(groups.count == 1)
+    let hooks = (groups[0] as! [String: Any])["hooks"] as! [Any]
     #expect(hooks.count == 1)
     #expect((hooks[0] as! [String: Any])["command"] as? String == "./theirs.sh")
 }
