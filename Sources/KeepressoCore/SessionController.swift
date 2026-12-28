@@ -34,16 +34,25 @@ public final class SessionController {
     /// When the active session began, or `nil` while idle.
     public private(set) var startedAt: Date?
 
-    /// When set, live triggers own activation: every ``reconcile(now:systemIdleSeconds:)``
-    /// turns the session on or off to match the gate, and manual ``toggle()`` /
-    /// ``start(mode:options:)`` only hold until the next tick. While gated the
-    /// timed-``mode`` cap is ignored, a condition-gated session isn't time-boxed.
+    /// When set, live triggers, scheduled runs and leases own activation.
+    /// Manual starts only hold until the next tick. The manual timer does
+    /// not cap a trigger-gated session.
     /// Leave `nil` for the classic manual toggle.
     public var triggerGate: TriggerEvaluating? {
         didSet {
-            if triggerGate != nil { safetyPausedManual = nil }
+            if triggerGate != nil {
+                safetyPausedManual = nil
+            } else {
+                scheduledRunUntil = nil
+                isScheduledRunHeld = false
+            }
         }
     }
+
+    private var scheduledRunUntil: Date?
+
+    /// The scheduled window is holding an automatic session without a matching rule.
+    public private(set) var isScheduledRunHeld = false
 
     /// When set, automation leases are one more demand source, considered in
     /// both manual and trigger mode: any live lease keeps the Mac awake, and
@@ -288,6 +297,27 @@ public final class SessionController {
     }
 
 
+    /// A matched wake is independent of the rules. A rule can drop during
+    /// startup, or stay true after the window ends, without restarting the session.
+    public func holdForScheduledRun(_ duration: TimeInterval) {
+        guard duration.isFinite, duration > 0 else { return }
+        guard triggerGate != nil else {
+            if !isActive { start(mode: .timed(duration: duration), cause: .command) }
+            return
+        }
+        let instant = now()
+        let deadline = instant.addingTimeInterval(duration)
+        scheduledRunUntil = max(scheduledRunUntil ?? instant, deadline)
+        reconcile(now: instant)
+    }
+
+    /// Turning off Scheduled AI runs drops only their demand.
+    public func cancelScheduledRunHold() {
+        guard scheduledRunUntil != nil else { return }
+        scheduledRunUntil = nil
+        reconcile()
+    }
+
     /// Begin (or restart) a session with the given policy.
     public func start(
         mode: SessionMode = .indefinite,
@@ -353,6 +383,7 @@ public final class SessionController {
 
     /// End the current session and release all assertions.
     public func stop(cause: SessionCause = .manual) {
+        scheduledRunUntil = nil
         stop(reason: cause == .manual ? L("Stopped manually") : L("Stopped by a command"))
     }
 
@@ -387,6 +418,7 @@ public final class SessionController {
         isActive = false
         startedAt = nil
         leaseHeld = false
+        isScheduledRunHeld = false
         remindersFired = 0
         endingSoonFired = false
         safetyPausedManual = nil
@@ -688,11 +720,16 @@ public final class SessionController {
             triggerGate.tick()
             let gateOn = observationsReady
                 ? triggerGate.isSatisfied()
-                : isActive && !leaseHeld
-            let want = gateOn || leaseDemand
-            if want, isActive { leaseHeld = !gateOn }
+                : isActive && !leaseHeld && !isScheduledRunHeld
+            let wasScheduled = isScheduledRunHeld
+            let previousDeadline = scheduledRunUntil
+            if let deadline = scheduledRunUntil, instant >= deadline { scheduledRunUntil = nil }
+            isScheduledRunHeld = scheduledRunUntil != nil && !gateOn
+            let automatic = gateOn || isScheduledRunHeld
+            let want = automatic || leaseDemand
+            if want, isActive { leaseHeld = !automatic }
             if want, !isActive {
-                if gateOn {
+                if automatic {
                     leaseHeld = false
                     setActive(true, at: instant)
                 } else {
@@ -704,20 +741,19 @@ public final class SessionController {
                         reason: L("Automation lease ended"),
                         effects: leaseEndEffects(at: instant)
                     )
+                } else if wasScheduled {
+                    if let previousDeadline {
+                        expireTimedSession(overdue: instant.timeIntervalSince(previousDeadline))
+                    } else {
+                        stop() // Cancelled in Settings, no end action.
+                    }
                 } else {
                     setActive(false, at: instant)
                 }
             }
         } else if isActive, !leaseHeld, let total = mode.duration, let startedAt,
                   instant.timeIntervalSince(startedAt) >= total {
-            let overdue = instant.timeIntervalSince(startedAt) - total
-            let fireAction = overdue <= Self.endActionStaleGrace
-            stop(
-                reason: L("Timed session ended"),
-                effects: fireAction
-                    ? .natural(kind: .sessionEnded)
-                    : .safetyPause(kind: .sessionEnded)
-            )
+            expireTimedSession(overdue: instant.timeIntervalSince(startedAt) - total)
             if leaseDemand {
                 beginLeaseSession(at: instant)
             } else {
@@ -771,7 +807,7 @@ public final class SessionController {
     ///   built-in. Restore targets come from the last open-lid sample (not a
     ///   live read after macOS has already zeroed them).
     private func maybeDim(systemIdleSeconds: TimeInterval?, display: DisplayReading = .unknown) {
-        let canTouch = isActive && !leaseHeld && options.preventDisplaySleep
+        let canTouch = isActive && !leaseHeld && !isScheduledRunHeld && options.preventDisplaySleep
 
         if display == .usable {
             noteOpenBrightnessLevels()
@@ -1037,6 +1073,15 @@ public final class SessionController {
         leaseHeld = true
     }
 
+    private func expireTimedSession(overdue: TimeInterval) {
+        stop(
+            reason: L("Timed session ended"),
+            effects: overdue <= Self.endActionStaleGrace
+                ? .natural(kind: .sessionEnded)
+                : .safetyPause(kind: .sessionEnded)
+        )
+    }
+
     private func leaseEndEffects(at instant: Date) -> StopEffects {
         let late = lastLeaseDemandAt.map {
             instant.timeIntervalSince($0) > Self.endActionStaleGrace
@@ -1090,9 +1135,9 @@ public final class SessionController {
         display: DisplayReading = .unknown
     ) -> Set<PowerAssertionKind> {
         guard isActive else { return [] }
-        if leaseHeld { return [.system] }
+        if leaseHeld || isScheduledRunHeld { return [.system] }
         var kinds: Set<PowerAssertionKind> = []
-        if options.preventSystemSleep { kinds.insert(.system) }
+        if options.preventSystemSleep || scheduledRunUntil != nil { kinds.insert(.system) }
         let canHoldDisplay = display != .lidShutNoExternal
             || (closedLidDisplayPolicy == .zeroBrightness && !closedDisplayFallsBackToSleep)
         if options.preventDisplaySleep, canHoldDisplay {
