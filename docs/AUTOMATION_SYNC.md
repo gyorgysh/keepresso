@@ -35,7 +35,10 @@ with the lid shut).
 2. It arms a firmware wake a few minutes before the next run (`pmset`, through
    the administrator helper), re-arming as runs fire.
 3. When the Mac wakes for a run, Keepresso holds a keep-awake session for a
-   short window (default 15 minutes, configurable).
+   short window (default 15 minutes, configurable). In Automatic mode this
+   keeps the system awake even if no trigger matches yet. Matching rules can
+   keep the session running after the window ends. Pausing triggers cancels
+   the automatic hold. Low battery and heat protections still take priority.
 4. For a run that lasts longer than the window, the agent can take over with a
    **lease** and the Mac stays awake until the agent releases it (below).
 

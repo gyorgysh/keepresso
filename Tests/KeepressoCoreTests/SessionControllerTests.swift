@@ -1704,6 +1704,143 @@ private func leaseSummary(
 }
 
 @MainActor
+@Test func scheduledRunKeepsIdleTriggersAwakeUntilTheDeadline() {
+    let (controller, fake, clock) = makeController()
+    controller.triggerGate = StubGate(false)
+    controller.holdForScheduledRun(300)
+    #expect(fake.held == [.system])
+    clock.advance(299)
+    controller.reconcile()
+    #expect(fake.held == [.system])
+    clock.advance(1)
+    controller.reconcile()
+    #expect(!controller.isActive)
+    #expect(fake.held.isEmpty)
+}
+
+@MainActor
+@Test func scheduledRunUnionsWithLiveRulesWithoutRestartingTheSession() {
+    let (controller, fake, clock) = makeController()
+    controller.options = SleepPreventionOptions(preventSystemSleep: false, preventDisplaySleep: true)
+    let gate = StubGate(true)
+    controller.triggerGate = gate
+    controller.reconcile()
+    let start = controller.startedAt
+    clock.advance(30)
+    controller.holdForScheduledRun(300)
+    #expect(!controller.isScheduledRunHeld)
+    #expect(fake.held == [.system, .display])
+
+    gate.satisfied = false
+    clock.advance(280)
+    controller.reconcile()
+    #expect(controller.isScheduledRunHeld)
+    #expect(fake.held == [.system])
+
+    gate.satisfied = true
+    clock.advance(20)
+    controller.reconcile()
+    #expect(controller.startedAt == start)
+    #expect(!controller.isScheduledRunHeld)
+    #expect(fake.held == [.display])
+    gate.satisfied = false
+    controller.reconcile()
+    #expect(!controller.isActive)
+}
+
+@MainActor
+@Test func scheduledRunHandsOffToALeaseWhileWaitingForFreshReadings() {
+    let (controller, fake, clock) = makeController()
+    controller.triggerObservationsReady = { false }
+    controller.triggerGate = StubGate(false)
+    let provider = FakeLeaseProvider()
+    controller.leases = provider
+    controller.holdForScheduledRun(300)
+    let start = controller.startedAt
+    #expect(controller.isScheduledRunHeld)
+    provider.summaries = [leaseSummary()]
+    clock.advance(300)
+    controller.reconcile()
+    #expect(controller.startedAt == start)
+    #expect(controller.isLeaseHeld)
+    #expect(!controller.isScheduledRunHeld)
+    #expect(fake.held == [.system])
+    provider.summaries = []
+    controller.reconcile()
+    #expect(fake.held.isEmpty)
+}
+
+@MainActor
+@Test func scheduledRunRespectsBothSafetyPausesAndTheOriginalDeadline() {
+    let (controller, fake, clock) = makeController()
+    controller.triggerGate = StubGate(false)
+    controller.pauseBelowBatteryPercent = 20
+    controller.pauseWhenHot = true
+    controller.holdForScheduledRun(300)
+    controller.reconcile(battery: .discharging(19))
+    #expect(fake.held.isEmpty)
+    clock.advance(60)
+    controller.reconcile(battery: .onAC)
+    #expect(fake.held == [.system])
+    controller.reconcile(thermal: .hot)
+    #expect(fake.held.isEmpty)
+    clock.advance(240)
+    controller.reconcile(thermal: .clear)
+    #expect(!controller.isActive)
+}
+
+@MainActor
+@Test func scheduledRunIsCancelledByStoppingOrPausingTriggers() {
+    let (controller, fake, _) = makeController()
+    let gate = StubGate(false)
+    controller.triggerGate = gate
+    controller.holdForScheduledRun(300)
+    controller.stop()
+    controller.reconcile()
+    #expect(fake.held.isEmpty)
+
+    controller.holdForScheduledRun(300)
+    controller.triggerGate = nil
+    controller.stop()
+    controller.triggerGate = gate
+    controller.reconcile()
+    #expect(fake.held.isEmpty)
+}
+
+@MainActor
+@Test func scheduledRunExpiryDoesNotSleepTheMacAfterALateWakeOrCancellation() {
+    let clock = Clock()
+    let actor = RecordingEndActor()
+    let controller = SessionController(assertions: FakeAssertions(), endActor: actor, now: { clock.now })
+    controller.triggerGate = StubGate(false)
+    controller.endAction = .sleepMac
+    controller.holdForScheduledRun(300)
+    clock.advance(300 + SessionController.endActionStaleGrace + 1)
+    controller.reconcile()
+    #expect(!controller.isActive)
+    clock.advance(SessionController.endActionDebounce)
+    controller.reconcile()
+    #expect(actor.performed.isEmpty)
+
+    controller.holdForScheduledRun(300)
+    controller.cancelScheduledRunHold()
+    #expect(!controller.isActive)
+    clock.advance(SessionController.endActionDebounce)
+    controller.reconcile()
+    #expect(actor.performed.isEmpty)
+}
+
+@MainActor
+@Test func scheduledRunLeavesAnActiveManualSessionAlone() {
+    let (controller, _, clock) = makeController()
+    controller.holdForScheduledRun(300)
+    clock.advance(50)
+    #expect(controller.remaining == 250)
+    controller.holdForScheduledRun(900)
+    #expect(controller.remaining == 250)
+}
+
+@MainActor
 @Test func aWakeHoldsTheGateVerdictUntilFreshReadings() {
     let (controller, assertions, _) = makeController()
     let gate = StubGate(true)

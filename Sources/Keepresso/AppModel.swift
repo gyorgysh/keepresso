@@ -176,6 +176,7 @@ final class AppModel {
         }
         applyTriggerGate()
         session.triggerDescriber = { [weak self] in
+            if self?.session.isScheduledRunHeld == true { return L("Scheduled AI runs") }
             guard let self, let states = self.ruleStates() else { return nil }
             let held = self.gate.contributingRules(in: states).map(\.label)
             return held.isEmpty ? nil : held.joined(separator: ", ")
@@ -597,6 +598,7 @@ final class AppModel {
     }
 
     func triggerSummary() -> String? {
+        if session.isScheduledRunHeld { return L("Awake for a scheduled run") }
         guard let states = ruleStates(), !states.isEmpty else { return nil }
         func conditions(_ count: Int) -> String {
             L(count == 1 ? "%d condition" : "%d conditions", count)
@@ -767,6 +769,7 @@ final class AppModel {
         set {
             let turnedOn = newValue.enabled && !settings.automationSync.enabled
             settings.automationSync = newValue
+            if !newValue.enabled { session.cancelScheduledRunHold() }
             persist()
             if turnedOn { notifier.requestAuthorization() }
             refreshAndArmAutomationWakes()
@@ -852,9 +855,10 @@ final class AppModel {
         let now = Date()
         if let last = lastAutomationHoldAt, now.timeIntervalSince(last) < 60 { return true }
         lastAutomationHoldAt = now
-        if !triggersEnabled, !session.isActive {
-            session.start(mode: .timed(duration: config.holdSeconds), cause: .command)
-            if settings.notifyOnScheduledWake {
+        if !triggersPaused {
+            let wasActive = session.isActive
+            session.holdForScheduledRun(config.holdSeconds)
+            if !wasActive, session.isActive, settings.notifyOnScheduledWake {
                 notifier.notify(
                     title: L("Awake for a scheduled run"),
                     body: L("Keeping this Mac awake for \u{201C}%@\u{201D} to run.", match.automationName),
@@ -1527,7 +1531,8 @@ final class AppModel {
             sessionInfo = StatusSessionInfo(
                 owner: owner.rawValue,
                 startedAt: session.startedAt,
-                holdingRules: owner == .automatic ? gate.heldRuleLabels() : nil
+                holdingRules: session.isScheduledRunHeld ? [L("Scheduled AI runs")]
+                    : (owner == .automatic ? gate.heldRuleLabels() : nil)
             )
         }
         let pausedBy: String? = session.pausedByThermal ? "thermal"
